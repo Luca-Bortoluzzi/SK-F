@@ -1,5 +1,0 @@
-ip address add 10.0.2.10/24 dev eth0
-
-ip route add default via 10.0.2.1
-
-python3 /hostlab/server/service.py > /tmp/service.log 2>&1 &

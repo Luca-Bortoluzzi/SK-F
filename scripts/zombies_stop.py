@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+"""Direct command for skf.agents.stop; see --help."""
+
+import _bootstrap  # Make the source package available when running from a checkout.
+from skf.agents.stop import main
+
+if __name__ == "__main__":
+    raise SystemExit(main())

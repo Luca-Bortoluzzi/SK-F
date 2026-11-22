@@ -6,6 +6,17 @@ Generate a configuration by its filename stem, or pass the YAML path explicitly.
 The directory created under `labs/` uses the **`lab.name` inside the YAML**, which
 can differ from the filename.
 
+```bash
+skf validate configs/client-router-server.yml
+skf generate client-router-server
+skf run client-router-server --no-terminals
+skf stop client-router-server
+```
+
+These commands assume the editable installation described in [setup](../README.md#setup).
+Without it, use `./skf` from the repository root. `skf run <config>` can also
+generate a missing lab automatically.
+
 | Configuration argument | Generated lab name | Nodes | Purpose and current status |
 | --- | --- | ---: | --- |
 | `Test1` | `test` | 3 | Two hosts and one router. A small starting point for generation and connectivity. The description mentioning 2,000 nodes does not describe the actual topology. |
@@ -21,7 +32,9 @@ checks declarations; it does not establish runtime reachability or start service
 zombie node, and their scripts, so it is intended for `dos_lab` and `mitigation`.
 Those labs declare `roles` (`server`, `proxy`, `attacker`, `zombie`) so the
 simulator finds each node.
-Use Katharà and `run_connection_tests.py` separately for other topologies.
+Use `skf run <config>` without an experiment mode to start other topologies.
+When they provide the TCP service, measure it with
+`python3 scripts/run_connection_tests.py --lab <generated-lab-name>`.
 
 ## Node files
 

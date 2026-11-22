@@ -1,5 +1,0 @@
-ip address add 10.20.1.11/24 dev eth0
-
-ip route add default via 10.20.1.1
-
-python3 /hostlab/zombie_1/zombie.py > /tmp/zombie.log 2>&1 &
