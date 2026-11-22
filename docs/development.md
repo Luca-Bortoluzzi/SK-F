@@ -91,25 +91,39 @@ completion inside the node from a successful host-side Katharà invocation.
 Cleanup collects metrics and removes temporary scripts, then cleans the lab only
 if the runner started it and `--keep-running` is off.
 
-## Checks for changes
+## Tests
 
-There is currently no committed automated test suite or CI configuration. Use
-checks appropriate to the area changed; validation and dry runs need no running
-containers.
+The test suite needs only PyYAML and runs without containers:
 
 ```bash
-python3 generate_lab.py Test1 --validate-only
-python3 generate_lab.py multi-area --validate-only
-python3 generate_lab.py multi_AS --validate-only
-python3 generate_lab.py dos_lab --validate-only
-python3 generate_lab.py mitigation --validate-only
-for script in simulate.sh start.sh stop.sh del_lab.sh clear_results.sh; do
-  bash -n "$script" || break
-done
+python3 -m unittest discover -s tests -t . -v
 ```
 
-`client-router-server.yml` is an unfinished configuration and is expected to fail
-validation.
+| Test | What it checks |
+| --- | --- |
+| `tests/test_rules.py` | One small lab per validator rule in `tests/rules/`. A header line `# expect: error: <text>`, `# expect: warning: <text>` or `# expect: valid` states what the generator must report; any other error fails the test. |
+| `tests/test_examples.py` | The six labs in `configs/` validate without warnings and generate exactly the files in `tests/golden/<config>/` (`lab.conf`, `.startup`, `roles.conf`, `etc/frr/`). |
+| `tests/test_dictionary.py` | `dictionary.yml` loads; a repeated key, an unknown attribute or an unknown type reference is rejected. |
+
+To add a rule, add its check to the Parser (or the Lexer), a lab in
+`tests/rules/` that triggers it, and a row to the table in
+[configuration.md](configuration.md#validation).
+
+After an intended change to the generated output, refresh the references and
+review the diff before committing it:
+
+```bash
+SKF_UPDATE_GOLDEN=1 python3 -m unittest tests.test_examples
+git diff tests/golden/
+```
+
+GitHub Actions runs the workflow in `.github/workflows/tests.yml` on every push
+and pull request, with Python 3.10 and 3.12: the unit tests, `--validate-only`
+on every file in `configs/`, and `bash -n` on the shell scripts.
+
+## Checks for changes
+
+Besides the tests, validation and dry runs need no running containers.
 
 Generate into a temporary directory to inspect changes without overwriting labs:
 

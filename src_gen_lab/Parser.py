@@ -6,10 +6,11 @@ The Parser receives the token tree built by the Lexer and works in two phases.
 1. Syntax and structure, driven by the dictionary: each key must be allowed
    in the section where it appears, required keys must be present, lists,
    mappings and sections must have the right shape and every value must have
-   the right type (validator rule 3).
+   the right type.
 
 2. Semantics: the lab is turned into a model (``Lab``, ``Node``,
-   ``Interface``) and checked against the remaining validator rules.
+   ``Interface``) and checked against the semantic rules listed in
+   docs/configuration.md (section Validation).
    Everything the framework derives by itself is computed here, once:
    default gateways, the interfaces where each protocol runs, BGP session
    addresses, loopbacks and redistribution. The translator only renders the
@@ -330,19 +331,19 @@ class Parser:
 
     def _analyse(self, lab: Lab, values: dict[str, Any]) -> None:
         raw_nodes = values["nodes"]
-        self._check_router_only_keys(lab, raw_nodes)  # rule 14
-        self._resolve_protocols(lab)  # rules 15, 16, 17, 18
-        self._check_addresses(lab)  # rules 5, 6, 7, 8, 9
+        self._check_router_only_keys(lab, raw_nodes)  # routing sections on hosts
+        self._resolve_protocols(lab)  # networks of ospf/rip, area 0 type, frr_config
+        self._check_addresses(lab)  # duplicates, network/broadcast, subnets, overlaps
         self._check_capture(lab)
-        self._resolve_gateways(lab)  # rules 10, 11
-        self._check_routes(lab)  # rule 12
-        self._check_routers(lab)  # rule 13
-        self._check_files(lab)  # rule 33
-        self._check_ospf(lab)  # rules 19, 20, 21, 22
-        self._resolve_bgp(lab)  # rules 23-31
-        self._resolve_redistribution(lab)  # rule 32
+        self._resolve_gateways(lab)  # explicit, derived or missing gateways
+        self._check_routes(lab)  # static route next hops
+        self._check_routers(lab)  # single-interface routers, routers with no routing
+        self._check_files(lab)  # files folders
+        self._check_ospf(lab)  # areas per network, area types, area 0, router IDs
+        self._resolve_bgp(lab)  # neighbors, sessions, networks, loopbacks, full mesh
+        self._resolve_redistribution(lab)  # OSPF/RIP mutual redistribution
 
-    # -- rule 14 --------------------------------------------------------------
+    # -- routing sections on hosts ---------------------------------------------
 
     def _check_router_only_keys(self, lab: Lab, raw_nodes: dict[str, Any]) -> None:
         node_keys = [key.name for key in self.dictionary.sections["node"].keys.values() if key.router_only]
@@ -353,7 +354,7 @@ class Parser:
                 if key in raw_nodes[name]:
                     self._error(f"'{key}' is only for routers ('{name}' is a host)", ("nodes", name, key), at_key=True)
 
-    # -- rules 15, 16, 17, 18 -------------------------------------------------
+    # -- networks of the ospf and rip sections ---------------------------------
 
     def _interfaces_on(self, node: Node, network: str, path: ConfigPath) -> list[Interface]:
         """The node's addressed interfaces on ``network``; reports why there are none."""
@@ -421,7 +422,7 @@ class Parser:
                     for interface in self._interfaces_on(node, network, base + ("rip", "networks", networks.index(network))):
                         interface.routing.append("rip")
 
-    # -- rules 5, 6, 7, 8, 9 --------------------------------------------------
+    # -- addresses and subnets -------------------------------------------------
 
     def _check_addresses(self, lab: Lab) -> None:
         owners: dict[IPv4Address, list[str]] = defaultdict(list)
@@ -485,7 +486,7 @@ class Parser:
                 at_key=True,
             )
 
-    # -- rules 10, 11 ---------------------------------------------------------
+    # -- gateways --------------------------------------------------------------
 
     @staticmethod
     def _local_subnets(node: Node) -> list[IPv4Network]:
@@ -512,11 +513,19 @@ class Parser:
             if len(candidates) == 1:
                 node.gateway = candidates[0][1]
                 node.gateway_derived = True
-            elif len(candidates) > 1:
+            elif not candidates:
+                if not node.routes:
+                    self._warning(
+                        "host without gateway: no router on its LANs and no 'gateway' or 'routes', "
+                        "so it reaches only the networks it is attached to",
+                        path,
+                        at_key=True,
+                    )
+            else:
                 routers = ", ".join(f"{router} ({address})" for router, address in candidates)
                 self._error(f"more than one router on the host's LANs ({routers}): set 'gateway'", path, at_key=True)
 
-    # -- rule 12 --------------------------------------------------------------
+    # -- static routes ---------------------------------------------------------
 
     def _check_routes(self, lab: Lab) -> None:
         for node in lab.nodes.values():
@@ -524,14 +533,34 @@ class Parser:
                 if not any(route.via in subnet for subnet in self._local_subnets(node)):
                     self._error(f"next hop {route.via} is outside every local subnet", ("nodes", node.name, "routes", index, "via"))
 
-    # -- rule 13 --------------------------------------------------------------
+    # -- routers ---------------------------------------------------------------
 
     def _check_routers(self, lab: Lab) -> None:
+        networks = lab.networks()
         for node in lab.nodes.values():
-            if node.is_router and len(node.interfaces) < 2:
-                self._warning("router with a single interface: it cannot forward between networks", ("nodes", node.name), at_key=True)
+            if not node.is_router:
+                continue
+            path = ("nodes", node.name)
+            if len(node.interfaces) < 2:
+                self._warning("router with a single interface: it cannot forward between networks", path, at_key=True)
+            if node.routing or node.frr_config is not None or node.routes or node.gateway is not None:
+                continue
+            neighbors = sorted({
+                other.name
+                for interface in node.interfaces
+                if interface.ip is not None
+                for other, other_interface in networks[interface.network]
+                if other is not node and other.is_router and other_interface.ip is not None
+            })
+            if neighbors:
+                self._warning(
+                    f"router with no routing protocol, static route or gateway, connected to {', '.join(neighbors)}: "
+                    "the networks behind them are unreachable from it",
+                    path,
+                    at_key=True,
+                )
 
-    # -- rule 33 --------------------------------------------------------------
+    # -- files folders ---------------------------------------------------------
 
     def _check_files(self, lab: Lab) -> None:
         for node in lab.nodes.values():
@@ -539,7 +568,7 @@ class Parser:
                 written = node.files.relative_to(lab.source.parent)
                 self._error(f"folder '{written}' does not exist next to {lab.source.name}", ("nodes", node.name, "files"))
 
-    # -- rules 19, 20, 21, 22 -------------------------------------------------
+    # -- OSPF areas and router IDs --------------------------------------------
 
     def _check_router_ids(self, lab: Lab, protocol: str) -> None:
         owners: dict[IPv4Address, str] = {}
@@ -555,7 +584,7 @@ class Parser:
             owners.setdefault(router_id, node.name)
 
     def _check_ospf(self, lab: Lab) -> None:
-        # Rule 19: the routers on a network must put it in the same area.
+        # The routers on a network must put it in the same area.
         for network_name, attachments in lab.networks().items():
             areas: dict[int, tuple[int | str, str]] = {}
             for node, interface in attachments:
@@ -571,29 +600,39 @@ class Parser:
                     )
                 areas.setdefault(number, (interface.area, node.name))
 
-        # Rule 20: every router of an area declares the same type.
-        types: dict[int, tuple[str, str]] = {}
+        # An OSPF domain is a set of routers linked by networks where OSPF runs on both
+        # ends. Area IDs and types are checked inside each domain: separate domains may
+        # reuse the same area ID.
+        domain_of = self._routing_domains(lab)["ospf"]
+        types: dict[tuple[str, int], tuple[str, str]] = {}
         areas_by_router: dict[str, set[int]] = {}
-        first_use: dict[int, ConfigPath] = {}
+        first_use: dict[str, dict[int, ConfigPath]] = {}
         for node in lab.nodes.values():
             if not node.ospf or node.frr_config is not None:
                 continue
+            domain = domain_of[node.name]
             for index, (area, area_type) in enumerate(node.ospf_areas):
                 number = area_number(area)
                 path = ("nodes", node.name, "ospf", "areas", index)
                 areas_by_router.setdefault(node.name, set()).add(number)
-                first_use.setdefault(number, path + ("id",))
-                if number in types and types[number][0] != area_type:
-                    other_type, other = types[number]
+                first_use.setdefault(domain, {}).setdefault(number, path + ("id",))
+                # Every router of an area declares the same type.
+                if (domain, number) in types and types[(domain, number)][0] != area_type:
+                    other_type, other = types[(domain, number)]
                     self._error(f"area {area} is {area_type} here but {other_type} on '{other}'", path + ("type",))
-                types.setdefault(number, (area_type, node.name))
+                types.setdefault((domain, number), (area_type, node.name))
 
-        # Rule 21: every area other than 0 needs a router that connects it to area 0.
-        for number, path in first_use.items():
-            if number != 0 and not any({0, number} <= areas for areas in areas_by_router.values()):
-                self._error(f"no router connects area {self._area_label(number)} to area 0", path)
+        # A domain with several areas needs every area other than 0 attached to area 0.
+        # A domain made of a single area, whatever its ID, needs no backbone.
+        for domain, areas in first_use.items():
+            if len(areas) < 2:
+                continue
+            routers = [areas_by_router[name] for name, owner in domain_of.items() if owner == domain and name in areas_by_router]
+            for number, path in areas.items():
+                if number != 0 and not any({0, number} <= router_areas for router_areas in routers):
+                    self._error(f"no router connects area {self._area_label(number)} to area 0", path)
 
-        # Rule 22: router IDs are unique.
+        # Router IDs are unique.
         self._check_router_ids(lab, "ospf")
 
     @staticmethod
@@ -607,14 +646,14 @@ class Parser:
                 return ("nodes", node.name, "ospf", "areas", index, "networks", area["networks"].index(network))
         return ("nodes", node.name)
 
-    # -- BGP, rules 23-31 -----------------------------------------------------
+    # -- BGP -------------------------------------------------------------------
 
     def _resolve_bgp(self, lab: Lab) -> None:
         speakers = {node.name: node for node in lab.nodes.values() if node.bgp and node.frr_config is None}
         if not speakers:
             return
-        self._check_router_ids(lab, "bgp")  # rule 23
-        reported: set[frozenset[str]] = set()  # pairs already reported by rules 26-27
+        self._check_router_ids(lab, "bgp")
+        reported: set[frozenset[str]] = set()  # router pairs already reported as sharing no network
 
         for node in speakers.values():
             base = ("nodes", node.name, "bgp")
@@ -624,7 +663,7 @@ class Parser:
                 if peer_name in names[:index]:
                     continue
                 path = base + ("neighbors", index)
-                peer = self._bgp_peer(lab, node, peer_name, path)  # rules 24, 25
+                peer = self._bgp_peer(lab, node, peer_name, path)
                 if peer is None:
                     continue
                 shared = [
@@ -635,7 +674,7 @@ class Parser:
                 ]
                 pair = frozenset((node.name, peer.name))
                 if peer.asn != node.asn:
-                    if not shared:  # rule 26
+                    if not shared:  # eBGP needs a shared network
                         if pair in reported:
                             continue
                         reported.add(pair)
@@ -653,7 +692,7 @@ class Parser:
                     )
                 elif shared:
                     node.bgp_neighbors.append(BgpNeighbor(shared[0][1].ip.ip, peer.asn, peer.name, internal=True))
-                elif pair not in reported:  # rule 27
+                elif pair not in reported:  # iBGP without OSPF needs a shared network
                     reported.add(pair)
                     self._error(
                         f"'{node.name}' and '{peer_name}' are both in AS {node.asn} but share no network: "
@@ -664,10 +703,10 @@ class Parser:
             if any(not neighbor.internal for neighbor in node.bgp_neighbors):
                 for neighbor in node.bgp_neighbors:
                     neighbor.next_hop_self = neighbor.internal
-            self._resolve_bgp_networks(lab, node)  # rule 28
-            self._resolve_loopback(lab, node)  # rules 29, 30
+            self._resolve_bgp_networks(lab, node)
+            self._resolve_loopback(lab, node)
 
-        self._check_full_mesh(speakers)  # rule 31
+        self._check_full_mesh(speakers)
 
     def _bgp_peer(self, lab: Lab, node: Node, peer_name: str, path: ConfigPath) -> Node | None:
         if peer_name == node.name:
@@ -713,14 +752,14 @@ class Parser:
         path = ("nodes", node.name, "bgp", "router_id")
         own = [interface for interface in node.interfaces if interface.ip is not None and interface.ip.ip == router_id]
         if own:
-            if not own[0].runs("ospf"):  # rule 29
+            if not own[0].runs("ospf"):
                 self._error(
                     f"router ID {router_id} is the address of {own[0].name} ({own[0].network}), which is not in OSPF: "
                     "iBGP neighbors could not reach it",
                     path,
                 )
             return
-        for other in lab.nodes.values():  # rule 30
+        for other in lab.nodes.values():
             for interface in other.interfaces:
                 if interface.ip is not None and interface.ip.ip == router_id:
                     self._error(f"router ID {router_id} is the address of {other.name}:{interface.name}", path)
@@ -744,7 +783,7 @@ class Parser:
                         ("nodes", right.name, "bgp", "neighbors"),
                     )
 
-    # -- redistribution, rule 32 ----------------------------------------------
+    # -- redistribution --------------------------------------------------------
 
     @staticmethod
     def _routing_domains(lab: Lab) -> dict[str, dict[str, str]]:

@@ -12,8 +12,8 @@
 #               map: <section>            user-chosen names -> sections
 #               section: <section>        a nested section
 #             and optionally: required, default, min (list/map length),
-#             one_or_list (a value or a list of values), router_only,
-#             description.
+#             router_only, description.
+#             A key repeated in this file is an error, as in a lab file.
 #   legacy    keys of the previous syntax, with what replaces them.
 #   settings  constants used by the parser and the translator.
 

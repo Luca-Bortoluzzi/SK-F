@@ -1,0 +1,23 @@
+# One rule of the validator. The header says what the generator must report;
+# tests/test_rules.py checks it. 'valid' means no error at all.
+# expect: error: more than one router on the host's LANs
+lab: {name: t}
+nodes:
+  h:
+    interfaces:
+      - network: a
+        ip: 10.0.0.10/24
+  r1:
+    type: router
+    interfaces:
+      - network: a
+        ip: 10.0.0.1/24
+      - network: b
+        ip: 10.0.1.1/24
+  r2:
+    type: router
+    interfaces:
+      - network: a
+        ip: 10.0.0.2/24
+      - network: c
+        ip: 10.0.2.1/24

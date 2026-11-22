@@ -13,9 +13,9 @@ can differ from the filename.
 | `multi_AS` | `multi-AS` | 8 | Four hosts and four eBGP routers in AS 65001–65004. Use for routing experiments. |
 | `dos_lab` | `dos_lab` | 18 | Eight clients, five OSPF routers, an attacker, three zombies, and a directly reachable server. Use with `simulate.sh`. |
 | `mitigation` | `mitigation` | 19 | The load-test topology with a public TCP proxy and a private backend server. The simulator targets the node with role `proxy`. |
-| `client-router-server` | No valid lab generated | — | Unfinished placeholder: `nodes` is empty, so validation fails. |
+| `client-router-server` | `client-router-server` | 3 | The smallest client/server lab: a client LAN and a DMZ joined by one router with no routing protocol; the server runs the TCP service. |
 
-The five populated configurations pass the current semantic validator. This
+All six configurations pass the current semantic validator. This
 checks declarations; it does not establish runtime reachability or start services.
 `simulate.sh`, including its baseline mode, requires an attacker, at least one
 zombie node, and their scripts, so it is intended for `dos_lab` and `mitigation`.

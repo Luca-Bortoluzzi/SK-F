@@ -175,7 +175,7 @@ editing it. `del_lab.sh` and `clear_results.sh` remove these folders; see
 | [Results and metrics](docs/results.md) | Output files, CSV columns, reports, and interpretation |
 | [Troubleshooting](docs/troubleshooting.md) | Setup failures, routing, missing services, and unexpected results |
 | [Load-script variants](attacks/README.md) | Timed agents versus agents that require an explicit stop |
-| [Development notes](docs/development.md) | Code layout, extension points, and checks for changes |
+| [Development notes](docs/development.md) | Code layout, tests and CI, extension points, and checks for changes |
 
 All Python entry points and `simulate.sh` support `--help`. For example:
 

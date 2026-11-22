@@ -26,7 +26,6 @@ container images, live routes, or service availability.
 | Configuration not found | Use a filename stem with its exact case, such as `multi_AS`, or pass `configs/multi_AS.yml`. |
 | Lab directory already exists | Stop it, then use `--force` to replace it. |
 | Lab not found after generation | Look at YAML `lab.name`, not just its filename: `Test1` creates `labs/test`, and `multi-area` creates `labs/Test1_multi_area`. |
-| `client-router-server` fails validation | This is an unfinished placeholder with no nodes; choose a populated example. |
 | `'lab_name' belongs to the previous syntax` | The file uses the old syntax; the message says what replaces each key. See the [configuration reference](configuration.md). |
 
 ## Missing service or load files

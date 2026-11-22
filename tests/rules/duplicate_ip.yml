@@ -1,0 +1,13 @@
+# One rule of the validator. The header says what the generator must report;
+# tests/test_rules.py checks it. 'valid' means no error at all.
+# expect: error: 10.0.0.10 is already used by h1:eth0
+lab: {name: t}
+nodes:
+  h1:
+    interfaces:
+      - network: a
+        ip: 10.0.0.10/24
+  h2:
+    interfaces:
+      - network: a
+        ip: 10.0.0.10/24

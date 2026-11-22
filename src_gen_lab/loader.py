@@ -20,6 +20,32 @@ from src_gen_lab.issues import DictionaryError
 
 DICTIONARY_PATH = Path(__file__).with_name("dictionary.yml")
 
+
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """SafeLoader that refuses a key repeated in the same mapping.
+
+    ``yaml.safe_load`` silently keeps the last of two equal keys; in the
+    dictionary that would drop a definition without any error.
+    """
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
+        self.flatten_mapping(node)
+        seen: dict[Any, yaml.Mark] = {}
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            if key in seen:
+                raise DictionaryError(
+                    f"dictionary: key '{key}' is repeated at line {key_node.start_mark.line + 1} "
+                    f"(first defined at line {seen[key].line + 1})"
+                )
+            seen[key] = key_node.start_mark
+        return super().construct_mapping(node, deep=deep)
+
+
+_UniqueKeyLoader.add_constructor(
+    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _UniqueKeyLoader.construct_mapping
+)
+
 # Recognizers implemented by the Lexer for the "kind" of a type.
 SCALAR_KINDS = frozenset({
     "string",
@@ -161,7 +187,7 @@ def _check_settings(settings: dict[str, Any]) -> None:
 def load_dictionary(path: Path = DICTIONARY_PATH) -> Dictionary:
     """Read and check a dictionary file. Raises DictionaryError if it is inconsistent."""
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        raw = yaml.load(path.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader)
     except (OSError, yaml.YAMLError) as exc:
         raise DictionaryError(f"cannot read the dictionary {path}: {exc}") from exc
     _require(isinstance(raw, dict), "the file must be a mapping")

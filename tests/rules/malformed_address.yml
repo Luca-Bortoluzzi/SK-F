@@ -1,0 +1,9 @@
+# One rule of the validator. The header says what the generator must report;
+# tests/test_rules.py checks it. 'valid' means no error at all.
+# expect: error: malformed IPv4 address '10.0.0.300/24'
+lab: {name: t}
+nodes:
+  h:
+    interfaces:
+      - network: a
+        ip: 10.0.0.300/24

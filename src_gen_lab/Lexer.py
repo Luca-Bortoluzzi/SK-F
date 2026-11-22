@@ -5,9 +5,9 @@ The Lexer reads the YAML text and checks its words and literals against the
 dictionary, without looking at where they appear:
 
 * YAML syntax errors and empty files;
-* keys repeated in the same mapping (validator rule 2);
-* every key is a word of the dictionary (rule 1, with a suggestion) or, under
-  a key such as ``nodes``, a user-chosen name (rule 4); keys of the previous
+* keys repeated in the same mapping;
+* every key is a word of the dictionary (otherwise an error with a
+  suggestion) or, under a key such as ``nodes``, a valid user-chosen name; keys of the previous
   syntax are reported with what replaces them;
 * every value is classified into the dictionary types it belongs to (ip, cidr,
   name, ...); a value that looks like an address but is not valid is an error,

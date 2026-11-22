@@ -245,7 +245,9 @@ r2:
 ```
 
 `r2` is an area border router between areas 0, 10 and 20. Every router of an
-area must declare the same type: FRR needs it on all of them. Interfaces whose
+area must declare the same type: FRR needs it on all of them. In an OSPF domain
+with several areas, every area must touch area 0 through a router; a domain with
+a single area (for example only area 10) needs no backbone. Interfaces whose
 network is not listed do not run OSPF.
 
 ### RIP
@@ -327,9 +329,9 @@ Errors block generation; warnings do not.
 
 | # | Rule | Result |
 | --- | --- | --- |
-| 1 | Key not in the dictionary | error, with suggestion |
+| 1 | Key not in the dictionary, or of the previous syntax | error, with suggestion or replacement |
 | 2 | Key repeated in the same section | error |
-| 3 | Value of the wrong type | error |
+| 3 | Value of the wrong type, including a single value where a list is required, a malformed address and an IPv6 address | error |
 | 4 | Invalid node or network name | error |
 | 5 | Same IP on two interfaces | error |
 | 6 | IP equal to the network or broadcast address | error |
@@ -338,31 +340,39 @@ Errors block generation; warnings do not.
 | 9 | Network with a single node | warning |
 | 10 | `gateway` outside every local subnet | error |
 | 11 | Host without `gateway` on LANs with more than one router | error |
-| 12 | Static route with `via` outside every local subnet | error |
-| 13 | Router with a single interface | warning |
-| 14 | `ospf`, `rip`, `bgp` or `frr_config` on a host | error |
-| 15 | Network in `ospf` or `rip` where the router has no interface, or whose interface has no `ip` | error, with suggestion |
-| 16 | Network listed twice, or in two areas of the same router; area listed twice | error |
-| 17 | Area 0 declared `stub`, `totally_stub` or `nssa` | error |
-| 18 | `frr_config` together with `ospf`, `rip` or `bgp` | error: write the routing in `frr_config` |
-| 19 | Two routers putting the same network in different areas | error |
-| 20 | Routers of the same area declaring different types | error |
-| 21 | Area other than 0 with no router connecting it to area 0 | error |
-| 22 | Same OSPF router ID on two routers | error |
-| 23 | Same BGP router ID on two routers | error |
-| 24 | BGP neighbor that does not exist, is the router itself, has no `bgp` section or uses `frr_config` | error |
-| 25 | BGP session declared on one router only | error |
-| 26 | eBGP neighbors sharing no network (multihop) | error |
-| 27 | iBGP neighbors sharing no network, without `ospf` on both | error |
-| 28 | Network in `bgp.networks` that does not exist or has no subnet | error |
-| 29 | iBGP over OSPF with a router ID that is an interface address not in OSPF | error |
-| 30 | iBGP over OSPF with a router ID that belongs to another node or lies inside a lab network | error |
-| 31 | Two routers of the same AS that are not BGP neighbors | warning |
-| 32 | Routers redistributing between OSPF and RIP in the same domains | warning |
-| 33 | `files` folder missing | error |
+| 12 | Host with no router on its LANs and no `gateway` or `routes`: it reaches only its own networks | warning |
+| 13 | Static route with `via` outside every local subnet | error |
+| 14 | Router with a single interface | warning |
+| 15 | Router with no routing section, `frr_config`, `routes` or `gateway`, connected to other routers | warning |
+| 16 | `ospf`, `rip`, `bgp` or `frr_config` on a host | error |
+| 17 | Network in `ospf` or `rip` where the router has no interface, or whose interface has no `ip` | error, with suggestion |
+| 18 | Network listed twice, or in two areas of the same router; area listed twice | error |
+| 19 | Area 0 declared `stub`, `totally_stub` or `nssa` | error |
+| 20 | `frr_config` together with `ospf`, `rip` or `bgp` | error: write the routing in `frr_config` |
+| 21 | Two routers putting the same network in different areas | error |
+| 22 | Routers of the same OSPF domain declaring different types for one area | error |
+| 23 | In an OSPF domain with several areas, an area other than 0 with no router connecting it to area 0 | error |
+| 24 | Same OSPF router ID on two routers | error |
+| 25 | Same BGP router ID on two routers | error |
+| 26 | BGP neighbor that does not exist, is the router itself, has no `bgp` section or uses `frr_config` | error |
+| 27 | BGP session declared on one router only | error |
+| 28 | eBGP neighbors sharing no network (multihop) | error |
+| 29 | iBGP neighbors sharing no network, without `ospf` on both | error |
+| 30 | Network in `bgp.networks` that does not exist or has no subnet | error |
+| 31 | iBGP over OSPF with a router ID that is an interface address not in OSPF | error |
+| 32 | iBGP over OSPF with a router ID that belongs to another node or lies inside a lab network | error |
+| 33 | Two routers of the same AS that are not BGP neighbors | warning |
+| 34 | Routers redistributing between OSPF and RIP in the same domains | warning |
+| 35 | `files` folder missing | error |
+| 36 | Network in `capture.networks` that does not exist, or a node named `wireshark` when capturing | error |
 
-The Parser also reports capture networks that do not exist and a node named
-`wireshark` when capturing.
+An **OSPF domain** is a set of routers linked by networks where OSPF runs on
+both ends. A domain made of a single area needs no backbone, whatever the area
+ID; separate domains may reuse an area ID with different types.
+
+Each rule has a small lab in `tests/rules/` whose header states the expected
+message; `tests/test_rules.py` checks them all (see
+[Development notes](development.md#tests)).
 
 Keys of the previous syntax (`lab_name`, `metadata`, `frr`, `routing`, `area`,
 `default_gateway`, `commands`, `ospf_area`, `wireshark`, `services`, ...) are

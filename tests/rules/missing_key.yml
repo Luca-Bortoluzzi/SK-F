@@ -1,0 +1,16 @@
+# One rule of the validator. The header says what the generator must report;
+# tests/test_rules.py checks it. 'valid' means no error at all.
+# expect: error: missing required key 'router_id' in the ospf section
+lab: {name: t}
+nodes:
+  r1:
+    type: router
+    interfaces:
+      - network: a
+        ip: 10.0.0.1/24
+      - network: b
+        ip: 10.0.1.1/24
+    ospf:
+      areas:
+        - id: 0
+          networks: [a]

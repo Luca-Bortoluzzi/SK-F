@@ -1,0 +1,33 @@
+# One rule of the validator. The header says what the generator must report;
+# tests/test_rules.py checks it. 'valid' means no error at all.
+# expect: warning: routers r1, r2 all redistribute between ospf and rip
+lab: {name: t}
+nodes:
+  r1:
+    type: router
+    interfaces:
+      - network: a
+        ip: 10.0.0.1/24
+      - network: b
+        ip: 10.0.1.1/24
+    ospf:
+      router_id: 1.1.1.1
+      areas:
+        - id: 0
+          networks: [a]
+    rip:
+      networks: [b]
+  r2:
+    type: router
+    interfaces:
+      - network: a
+        ip: 10.0.0.2/24
+      - network: b
+        ip: 10.0.1.2/24
+    ospf:
+      router_id: 2.2.2.2
+      areas:
+        - id: 0
+          networks: [a]
+    rip:
+      networks: [b]
