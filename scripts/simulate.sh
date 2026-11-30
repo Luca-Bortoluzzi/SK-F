@@ -90,7 +90,7 @@ if [[ $# -gt 0 && "${1:-}" != --* && "${1:-}" != "full" && "${1:-}" != "baseline
 fi
 
 need_value() {
-    [[ $# -ge 2 && -n "${2:-}" ]] || die "Valore mancante per $1"
+    [[ $# -ge 2 && -n "${2:-}" ]] || die "Missing value for $1"
 }
 
 while [[ $# -gt 0 ]]; do

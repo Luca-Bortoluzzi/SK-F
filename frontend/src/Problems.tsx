@@ -9,12 +9,12 @@ function where(issue: Issue, doc: LabDocument): string {
   if (target.kind === "port" && target.node) {
     const node = findNode(doc, target.node);
     const index = node?.ports.findIndex((port) => port.id === target.id) ?? -1;
-    return node ? `${node.name}:${portLabel(index)}` : "interfaccia";
+    return node ? `${node.name}:${portLabel(index)}` : "interface";
   }
-  if (target.kind === "node" && target.id) return findNode(doc, target.id)?.name ?? "nodo";
-  if (target.kind === "network" && target.id) return findNetwork(doc, target.id)?.name ?? "rete";
+  if (target.kind === "node" && target.id) return findNode(doc, target.id)?.name ?? "node";
+  if (target.kind === "network" && target.id) return findNetwork(doc, target.id)?.name ?? "network";
   if (target.kind === "lab") return "lab";
-  if (target.kind === "addressing") return "indirizzi";
+  if (target.kind === "addressing") return "addresses";
   return "lab";
 }
 
@@ -42,7 +42,7 @@ export function ProblemsDrawer({ doc, analysis, tab, onTab, onSelect, unreachabl
     <div className={`drawer${tab ? " is-open" : ""}`}>
       <div className="drawer-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === "problems"} onClick={() => toggle("problems")}>
-          Problemi
+          Problems
           {errors > 0 && <span className="badge badge-error">{errors}</span>}
           {warnings > 0 && <span className="badge badge-warning">{warnings}</span>}
         </button>
@@ -50,7 +50,7 @@ export function ProblemsDrawer({ doc, analysis, tab, onTab, onSelect, unreachabl
           YAML
         </button>
         {tab && (
-          <button type="button" className="drawer-close" aria-label="Chiudi il pannello" onClick={() => onTab(null)}>
+          <button type="button" className="drawer-close" aria-label="Close panel" onClick={() => onTab(null)}>
             ✕
           </button>
         )}
@@ -59,7 +59,7 @@ export function ProblemsDrawer({ doc, analysis, tab, onTab, onSelect, unreachabl
         <div className="drawer-body">
           {unreachable && <p className="problem-error drawer-empty">{unreachable}</p>}
           {!unreachable && issues.length === 0 && (
-            <p className="drawer-empty">{analysis ? "Nessun problema: il lab si può generare." : "Verifica in corso…"}</p>
+            <p className="drawer-empty">{analysis ? "No issues: the lab can be generated." : "Validation in progress…"}</p>
           )}
           <ul className="problem-list">
             {issues.map((issue, index) => {
@@ -67,10 +67,10 @@ export function ProblemsDrawer({ doc, analysis, tab, onTab, onSelect, unreachabl
               return (
                 <li key={index} className={`problem-${issue.severity}`}>
                   <button type="button" disabled={!selection} onClick={() => selection && onSelect(selection)}>
-                    <span className="problem-mark">{issue.severity === "error" ? "Errore" : "Avviso"}</span>
+                    <span className="problem-mark">{issue.severity === "error" ? "Error" : "Warning"}</span>
                     <span className="problem-where mono">{where(issue, doc)}</span>
                     <span className="problem-message">{issue.message}</span>
-                    {issue.line !== null && <span className="problem-line mono">riga {issue.line}</span>}
+                    {issue.line !== null && <span className="problem-line mono">line {issue.line}</span>}
                   </button>
                 </li>
               );
@@ -81,7 +81,7 @@ export function ProblemsDrawer({ doc, analysis, tab, onTab, onSelect, unreachabl
       {tab === "yaml" && (
         <div className="drawer-body">
           {analysis && !analysis.yaml ? (
-            <p className="drawer-empty">Il YAML non si può scrivere finché due nodi o due reti hanno lo stesso nome.</p>
+            <p className="drawer-empty">YAML cannot be written while nodes or networks have duplicate names.</p>
           ) : (
             <pre className="yaml mono">{analysis?.yaml ?? ""}</pre>
           )}

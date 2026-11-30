@@ -37,8 +37,8 @@ export class ApiError extends Error {
   static describe(status: number, detail: unknown): string {
     if (typeof detail === "string") return detail;
     if (detail && typeof detail === "object" && "message" in detail) return String((detail as { message: unknown }).message);
-    if (status === 401) return "Sessione scaduta: riapri l'indirizzo stampato da skf ui.";
-    return `Il server ha risposto ${status}.`;
+    if (status === 401) return "Session expired: reopen the address printed by skf ui.";
+    return `The server returned status ${status}.`;
   }
 }
 
@@ -51,7 +51,7 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(0, "Il server di skf ui non risponde: è ancora in esecuzione?");
+    throw new ApiError(0, "The skf ui server is not responding. Is it still running?");
   }
   const text = await response.text();
   let data: unknown = null;

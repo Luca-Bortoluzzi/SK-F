@@ -9,6 +9,8 @@ The project is a collection of Python and Bash command-line tools. Katharà runs
 the virtual network; SK-F generates its configuration, coordinates experiments,
 and produces CSV files, text reports, and optional plots.
 
+The interface, command-line messages and project documentation are in English.
+
 ## Repository layout
 
 Start with `./skf --help`. Edit lab definitions in `configs/`; framework code

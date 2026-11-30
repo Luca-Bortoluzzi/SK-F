@@ -103,37 +103,37 @@ function LabPanel({ doc, edit, issues }: { doc: LabDocument; edit: Edit; issues:
   const general = labIssues.filter((issue) => issue.target.kind === "document");
   return (
     <div className="panel">
-      <h2 className="panel-title">Laboratorio</h2>
+      <h2 className="panel-title">Lab</h2>
       {doc.nodes.length === 0 && (
         <p className="panel-intro">
-          Trascina un router, un host, uno switch o una LAN dalla colonna a sinistra. Collega i nodi trascinando un cavo dalle
-          loro interfacce (<span className="mono">eth0</span>, <span className="mono">+</span>) fino a uno switch, a una LAN o a un
-          altro nodo.
+          Drag a router, host, switch or LAN from the left column. Connect nodes by dragging a cable from
+          their interfaces (<span className="mono">eth0</span>, <span className="mono">+</span>) to a switch, LAN or
+          another node.
         </p>
       )}
-      <Section title="Dati del lab">
-        {field("name", "Nome", "nome usato per la cartella labs/")}
-        {field("description", "Descrizione")}
+      <Section title="Lab details">
+        {field("name", "Name", "name used for the folder under labs/")}
+        {field("description", "Description")}
         <div className="field-row">
-          {field("version", "Versione")}
-          {field("author", "Autore")}
+          {field("version", "Version")}
+          {field("author", "Author")}
         </div>
         {field("email", "Email")}
-        {field("web", "Sito")}
+        {field("web", "Website")}
       </Section>
-      <Section title="Indirizzi">
+      <Section title="Addressing">
         <TextField
-          label="Pool dei collegamenti diretti"
+          label="Direct-link address pool"
           mono
           value={doc.addressing.point_to_point}
           placeholder="10.255.0.0/24"
-          hint="Le interfacce in auto dei collegamenti diretti senza subnet prendono una /30 da qui."
+          hint="Direct links without a subnet use a /30 from this pool for their auto interfaces."
           issues={labIssues.filter((issue) => issue.target.kind === "addressing")}
           onChange={(value) => edit((d) => void (d.addressing.point_to_point = optional(value) ?? null), "addressing.pool")}
         />
       </Section>
       {doc.networks.length > 0 && (
-        <Section title="Cattura con Wireshark">
+        <Section title="Wireshark capture">
           <div className="checks">
             {doc.networks.map((network) => (
               <label key={network.id} className="check">
@@ -149,7 +149,7 @@ function LabPanel({ doc, edit, issues }: { doc: LabDocument; edit: Edit; issues:
         </Section>
       )}
       {general.length > 0 && (
-        <Section title="Problemi generali">
+        <Section title="General issues">
           <Problems issues={general} />
         </Section>
       )}
@@ -167,38 +167,38 @@ function IpEditor({ value, onChange, derived, issues, label }: {
   label: string;
 }) {
   const mode = value === "auto" ? "auto" : value === null ? "none" : "manual";
-  // "manuale" with nothing written leaves the interface without an address.
+  // "manual" with no address entered leaves the interface without an address.
   const empty = mode === "manual" && !(value ?? "").trim();
   return (
     <>
     <div className="ip-editor">
       <select
-        aria-label={`Indirizzo di ${label}`}
+        aria-label={`Address for ${label}`}
         className="input"
         value={mode}
         onChange={(e) => onChange(e.target.value === "auto" ? "auto" : e.target.value === "none" ? null : derived ?? "")}
       >
         <option value="auto">auto</option>
-        <option value="manual">manuale</option>
-        <option value="none">nessuno</option>
+        <option value="manual">manual</option>
+        <option value="none">none</option>
       </select>
       {mode === "manual" ? (
         <input
-          aria-label={`Indirizzo e prefisso di ${label}`}
+          aria-label={`Address and prefix for ${label}`}
           className={`input mono${issues.length || empty ? " has-error" : ""}`}
           value={value ?? ""}
-          placeholder="es. 10.0.1.10/24"
+          placeholder="e.g. 10.0.1.10/24"
           spellCheck={false}
           autoFocus={empty}
           onChange={(e) => onChange(e.target.value)}
         />
       ) : (
-        <span className="ip-derived mono">{mode === "auto" ? derived ?? "da assegnare" : "non configurata"}</span>
+        <span className="ip-derived mono">{mode === "auto" ? derived ?? "not assigned yet" : "not configured"}</span>
       )}
     </div>
     {empty && (
       <ul className="field-problems">
-        <li className="problem-error">Scrivi indirizzo e prefisso: così com'è l'interfaccia non riceve nessun IP.</li>
+        <li className="problem-error">Enter an address and prefix; otherwise this interface will have no IP address.</li>
       </ul>
     )}
     </>
@@ -207,7 +207,7 @@ function IpEditor({ value, onChange, derived, issues, label }: {
 
 function routingSummary(node: LabNode, doc: LabDocument): string[] {
   const name = (id: string) =>
-    findNetwork(doc, id)?.name ?? findNode(doc, id)?.name ?? `${id.replace(/^\?/, "")} (non esiste)`;
+    findNetwork(doc, id)?.name ?? findNode(doc, id)?.name ?? `${id.replace(/^\?/, "")} (not found)`;
   const lines: string[] = [];
   if (node.ospf) {
     lines.push(`OSPF, router ID ${node.ospf.router_id ?? "?"}`);
@@ -216,15 +216,15 @@ function routingSummary(node: LabNode, doc: LabDocument): string[] {
       lines.push(`  area ${area.id}${kind}: ${area.networks.map(name).join(", ")}`);
     }
   }
-  if (node.rip) lines.push(`RIP su ${node.rip.networks.map(name).join(", ")}`);
+  if (node.rip) lines.push(`RIP on ${node.rip.networks.map(name).join(", ")}`);
   if (node.bgp) {
     const bgp = node.bgp;
     lines.push(`BGP, AS ${bgp.asn ?? "?"}, router ID ${bgp.router_id ?? "?"}`);
-    if (bgp.neighbors.length) lines.push(`  vicini: ${bgp.neighbors.map((id) => findNode(doc, id)?.name ?? `${id.replace(/^\?/, "")} (non esiste)`).join(", ")}`);
+    if (bgp.neighbors.length) lines.push(`  neighbors: ${bgp.neighbors.map((id) => findNode(doc, id)?.name ?? `${id.replace(/^\?/, "")} (not found)`).join(", ")}`);
     for (const peer of bgp.peers) lines.push(`  peer ${peer.ip} AS ${peer.asn}`);
-    if (bgp.networks.length) lines.push(`  annuncia: ${bgp.networks.map(name).join(", ")}`);
+    if (bgp.networks.length) lines.push(`  advertises: ${bgp.networks.map(name).join(", ")}`);
   }
-  if (node.frr_config) lines.push(`frr.conf scritto a mano: ${node.frr_config}`);
+  if (node.frr_config) lines.push(`Custom frr.conf: ${node.frr_config}`);
   return lines;
 }
 
@@ -255,10 +255,10 @@ function NodePanel({ node, doc, edit, analysis, issues, schema, onSelect }: {
       <h2 className="panel-title">
         {node.type === "router" ? "Router" : "Host"} <span className="mono">{node.name}</span>
       </h2>
-      <Section title="Generale">
-        <TextField label="Nome" value={node.name} issues={onField(own, "name")} onChange={(v) => change((n) => void (n.name = v), `${node.id}.name`)} />
+      <Section title="General">
+        <TextField label="Name" value={node.name} issues={onField(own, "name")} onChange={(v) => change((n) => void (n.name = v), `${node.id}.name`)} />
         <div className="field">
-          <label htmlFor={`type-${node.id}`}>Tipo</label>
+          <label htmlFor={`type-${node.id}`}>Type</label>
           <select
             id={`type-${node.id}`}
             className="input"
@@ -271,7 +271,7 @@ function NodePanel({ node, doc, edit, analysis, issues, schema, onSelect }: {
           <Problems issues={onField(own, "type")} />
         </div>
         <TextField
-          label="Immagine Docker"
+          label="Docker image"
           mono
           value={node.image}
           placeholder={schema?.images[node.type] ?? ""}
@@ -281,7 +281,7 @@ function NodePanel({ node, doc, edit, analysis, issues, schema, onSelect }: {
       </Section>
 
       <Section
-        title="Interfacce"
+        title="Interfaces"
         aside={
           <button
             type="button"
@@ -291,11 +291,11 @@ function NodePanel({ node, doc, edit, analysis, issues, schema, onSelect }: {
               change((n) => void n.ports.push({ id, network: null, ip: "auto" }));
             }}
           >
-            Aggiungi
+            Add
           </button>
         }
       >
-        {node.ports.length === 0 && <p className="field-hint">Nessuna interfaccia: collega un cavo o aggiungine una.</p>}
+        {node.ports.length === 0 && <p className="field-hint">No interfaces: connect a cable or add an interface.</p>}
         <ol className="ports">
           {node.ports.map((port, index) => {
             const portIssues = issues.port.get(port.id) ?? [];
@@ -305,7 +305,7 @@ function NodePanel({ node, doc, edit, analysis, issues, schema, onSelect }: {
                 <div className="port-line">
                   <span className="port-name mono">{portLabel(index)}</span>
                   <select
-                    aria-label={`Collegamento di ${label}`}
+                    aria-label={`Connection for ${label}`}
                     className="input"
                     value={port.switch ? `sw:${port.switch}` : port.network ?? ""}
                     onChange={(e) => {
@@ -314,11 +314,11 @@ function NodePanel({ node, doc, edit, analysis, issues, schema, onSelect }: {
                       edit((d) => setPortLink(d, node.id, port.id, target, switchPortId));
                     }}
                   >
-                    <option value="">non collegata</option>
+                    <option value="">not connected</option>
                     {doc.networks.map((network) => (
                       <option key={network.id} value={network.id}>
                         {network.name}
-                        {network.kind === "link" ? " (diretto)" : ""}
+                        {network.kind === "link" ? " (direct)" : ""}
                       </option>
                     ))}
                     {doc.nodes.filter(isSwitch).map((item) => (
@@ -328,9 +328,9 @@ function NodePanel({ node, doc, edit, analysis, issues, schema, onSelect }: {
                     ))}
                   </select>
                   <span className="port-tools">
-                    <button type="button" aria-label={`Sposta ${label} su`} disabled={index === 0} onClick={() => edit((d) => movePort(d, node.id, port.id, -1))}>↑</button>
-                    <button type="button" aria-label={`Sposta ${label} giù`} disabled={index === node.ports.length - 1} onClick={() => edit((d) => movePort(d, node.id, port.id, 1))}>↓</button>
-                    <button type="button" aria-label={`Rimuovi ${label}`} onClick={() => edit((d) => removePort(d, node.id, port.id))}>✕</button>
+                    <button type="button" aria-label={`Move ${label} up`} disabled={index === 0} onClick={() => edit((d) => movePort(d, node.id, port.id, -1))}>↑</button>
+                    <button type="button" aria-label={`Move ${label} down`} disabled={index === node.ports.length - 1} onClick={() => edit((d) => movePort(d, node.id, port.id, 1))}>↓</button>
+                    <button type="button" aria-label={`Remove ${label}`} onClick={() => edit((d) => removePort(d, node.id, port.id))}>✕</button>
                   </span>
                 </div>
                 <IpEditor
@@ -350,11 +350,11 @@ function NodePanel({ node, doc, edit, analysis, issues, schema, onSelect }: {
       {node.type === "host" && (
         <Section title="Gateway">
           <TextField
-            label="Gateway predefinito"
+            label="Default gateway"
             mono
             value={node.gateway}
-            placeholder={gateway?.derived ? `derivato: ${gateway.ip}` : "nessuno"}
-            hint={!node.gateway && gateway?.derived ? "SK-F lo ricava: sulla sua rete c'è un solo router." : undefined}
+            placeholder={gateway?.derived ? `derived: ${gateway.ip}` : "none"}
+            hint={!node.gateway && gateway?.derived ? "SK-F derives this because there is only one router on the network." : undefined}
             issues={onField(own, "gateway")}
             onChange={(v) => change((n) => void (n.gateway = optional(v)), `${node.id}.gateway`)}
           />
@@ -362,18 +362,18 @@ function NodePanel({ node, doc, edit, analysis, issues, schema, onSelect }: {
       )}
 
       <Section
-        title="Rotte statiche"
+        title="Static routes"
         aside={
           <button type="button" className="link-button" onClick={() => change((n) => void (n.routes = [...(n.routes ?? []), { to: "", via: "" }]))}>
-            Aggiungi
+            Add
           </button>
         }
       >
-        {routes.length === 0 && <p className="field-hint">Nessuna rotta statica.</p>}
+        {routes.length === 0 && <p className="field-hint">No static routes.</p>}
         {routes.map((route, index) => (
           <div key={index} className="route">
             <input
-              aria-label={`Destinazione della rotta ${index + 1}`}
+              aria-label={`Destination for route ${index + 1}`}
               className="input mono"
               placeholder="10.0.9.0/24"
               value={route.to}
@@ -382,14 +382,14 @@ function NodePanel({ node, doc, edit, analysis, issues, schema, onSelect }: {
             />
             <span className="route-via">via</span>
             <input
-              aria-label={`Next hop della rotta ${index + 1}`}
+              aria-label={`Next hop for route ${index + 1}`}
               className="input mono"
               placeholder="10.0.1.1"
               value={route.via}
               spellCheck={false}
               onChange={(e) => change((n) => void (n.routes![index].via = e.target.value), `${node.id}.routes.${index}.via`)}
             />
-            <button type="button" className="icon-button" aria-label={`Rimuovi la rotta ${index + 1}`} onClick={() => change((n) => void n.routes!.splice(index, 1))}>
+            <button type="button" className="icon-button" aria-label={`Remove route ${index + 1}`} onClick={() => change((n) => void n.routes!.splice(index, 1))}>
               ✕
             </button>
           </div>
@@ -402,19 +402,19 @@ function NodePanel({ node, doc, edit, analysis, issues, schema, onSelect }: {
           {routing.length ? (
             <pre className="routing mono">{routing.join("\n")}</pre>
           ) : (
-            <p className="field-hint">Nessun protocollo di routing: il router conosce solo le reti a cui è collegato.</p>
+            <p className="field-hint">No routing protocol: the router knows only its directly connected networks.</p>
           )}
           <p className="field-hint">
-            OSPF, RIP e BGP per ora si scrivono nel file YAML. L'editor li conserva quando salvi e segue le
-            rinomine di nodi e reti.
+            Configure OSPF, RIP and BGP in the YAML file for now. The editor preserves them when saving and updates
+            references when nodes or networks are renamed.
           </p>
         </Section>
       )}
 
       <details className="panel-section advanced">
-        <summary>Avanzate</summary>
+        <summary>Advanced</summary>
         <div className="field">
-          <span className="label">Ruoli</span>
+          <span className="label">Roles</span>
           <div className="checks">
             {ROLES.map((role) => (
               <label key={role} className="check">
@@ -434,45 +434,45 @@ function NodePanel({ node, doc, edit, analysis, issues, schema, onSelect }: {
               </label>
             ))}
           </div>
-          <p className="field-hint">Letti da skf run per capire chi misura e chi attacca.</p>
+          <p className="field-hint">Used by skf run to identify measurement clients and load generators.</p>
           <Problems issues={onField(own, "roles")} />
         </div>
         <TextField
-          label="Cartella copiata nel container"
+          label="Folder copied into the container"
           mono
           value={node.files}
           placeholder="server/"
-          hint="Relativa alla cartella configs/."
+          hint="Relative to the configs/ folder."
           issues={onField(own, "files")}
           onChange={(v) => change((n) => void (n.files = optional(v)), `${node.id}.files`)}
         />
         <TextField
-          label="Comandi all'avvio"
+          label="Startup commands"
           mono
           multiline
           value={(node.startup ?? []).join("\n")}
-          placeholder="un comando per riga"
+          placeholder="one command per line"
           issues={onField(own, "startup")}
           onChange={(v) => change((n) => void (n.startup = v === "" ? undefined : v.split("\n")), `${node.id}.startup`)}
         />
         {node.kathara && Object.keys(node.kathara).length > 0 && (
           <div className="field">
-            <span className="label">Opzioni Katharà</span>
+            <span className="label">Katharà options</span>
             <pre className="routing mono">{JSON.stringify(node.kathara, null, 1).replace(/[{}"]/g, "").trim()}</pre>
-            <p className="field-hint">Conservate dal file YAML.</p>
+            <p className="field-hint">Preserved from the YAML file.</p>
           </div>
         )}
       </details>
 
       {otherIssues.length > 0 && (
-        <Section title="Altri problemi">
+        <Section title="Other issues">
           <Problems issues={otherIssues} />
         </Section>
       )}
 
       <div className="panel-actions">
         <button type="button" className="danger-button" onClick={() => { edit((d) => removeNode(d, node.id)); onSelect(null); }}>
-          Elimina {node.name}
+          Delete {node.name}
         </button>
       </div>
     </div>
@@ -508,8 +508,8 @@ function SwitchPanel({ node, doc, edit, analysis, issues, schema, onSelect }: {
       <h2 className="panel-title">
         Switch <span className="mono">{node.name}</span>
       </h2>
-      <Section title="Generale">
-        <TextField label="Nome" value={node.name} issues={onField(own, "name")} onChange={(v) => change((n) => void (n.name = v), `${node.id}.name`)} />
+      <Section title="General">
+        <TextField label="Name" value={node.name} issues={onField(own, "name")} onChange={(v) => change((n) => void (n.name = v), `${node.id}.name`)} />
         <label className="check">
           <input
             type="checkbox"
@@ -520,12 +520,12 @@ function SwitchPanel({ node, doc, edit, analysis, issues, schema, onSelect }: {
         </label>
         <p className="field-hint">
           {node.stp === false
-            ? "Senza spanning tree un anello tra switch fa girare i broadcast all'infinito."
-            : "All'avvio le porte restano bloccate circa 30 s: skf run aspetta che lo spanning tree sia pronto."}
+            ? "Without spanning tree, a loop between switches causes broadcasts to circulate indefinitely."
+            : "At startup, ports stay blocked for about 30 s: skf run waits for spanning tree to converge."}
         </p>
         <Problems issues={onField(own, "stp")} />
         <TextField
-          label="Immagine Docker"
+          label="Docker image"
           mono
           value={node.image}
           placeholder={schema?.images.switch ?? "kathara/base"}
@@ -533,23 +533,23 @@ function SwitchPanel({ node, doc, edit, analysis, issues, schema, onSelect }: {
           onChange={(v) => change((n) => void (n.image = optional(v)), `${node.id}.image`)}
         />
       </Section>
-      <Section title="Rete">
+      <Section title="Network">
         <TextField
           label="Subnet"
           mono
           value={node.subnet}
-          placeholder={switchSubnet(doc, node.id)?.from ? `${switchSubnet(doc, node.id)!.subnet}, da ${switchSubnet(doc, node.id)!.from}` : "10.0.1.0/24"}
+          placeholder={switchSubnet(doc, node.id)?.from ? `${switchSubnet(doc, node.id)!.subnet}, from ${switchSubnet(doc, node.id)!.from}` : "10.0.1.0/24"}
           hint={
             switchGroup(doc, node.id).length > 1
-              ? `${switchGroup(doc, node.id).map((item) => item.name).join(", ")} sono collegati: sono una rete sola, la sua subnet si dichiara su uno solo di loro.`
-              : `La rete dello switch si chiama ${node.name}: le interfacce in auto prendono gli indirizzi da qui.`
+              ? `${switchGroup(doc, node.id).map((item) => item.name).join(", ")} are connected and form one network; declare the subnet on just one of them.`
+              : `The switch network is named ${node.name}; auto interfaces get their addresses from this subnet.`
           }
           issues={onField(own, "subnet")}
           onChange={(v) => change((n) => void (n.subnet = optional(v) ?? null), `${node.id}.subnet`)}
         />
       </Section>
-      <Section title={`Porte (${node.ports.length})`}>
-        {node.ports.length === 0 && <p className="field-hint">Nessuna porta: trascina un cavo da un nodo allo switch.</p>}
+      <Section title={`Ports (${node.ports.length})`}>
+        {node.ports.length === 0 && <p className="field-hint">No ports: drag a cable from a node to this switch.</p>}
         <ul className="members">
           {node.ports.map((port, index) => {
             const peer = port.connect ? findNode(doc, port.connect) : undefined;
@@ -562,9 +562,9 @@ function SwitchPanel({ node, doc, edit, analysis, issues, schema, onSelect }: {
                     {peer.name}
                   </button>
                 ) : (
-                  <span className="mono">{port.connect ? `${port.connect.replace(/^\?/, "")} (non esiste)` : "libera"}</span>
+                  <span className="mono">{port.connect ? `${port.connect.replace(/^\?/, "")} (not found)` : "free"}</span>
                 )}
-                <button type="button" className="icon-button" aria-label={`Scollega ${node.name}:${portLabel(index)}`} onClick={() => edit((d) => removePort(d, node.id, port.id))}>
+                <button type="button" className="icon-button" aria-label={`Disconnect ${node.name}:${portLabel(index)}`} onClick={() => edit((d) => removePort(d, node.id, port.id))}>
                   ✕
                 </button>
                 <Problems issues={portIssues} />
@@ -574,10 +574,10 @@ function SwitchPanel({ node, doc, edit, analysis, issues, schema, onSelect }: {
         </ul>
       </Section>
       {attached.length > 0 && (
-        <Section title="Indirizzi sulla rete">
+        <Section title="Network addresses">
           <ul className="members">
             {attached.map(({ cable, port }) => {
-              const ip = port.ip === "auto" ? analysis?.derived.ports[port.id] ?? "auto" : port.ip ?? "senza indirizzo";
+              const ip = port.ip === "auto" ? analysis?.derived.ports[port.id] ?? "auto" : port.ip ?? "no address";
               return (
                 <li key={cable.id}>
                   <span className="mono">
@@ -591,13 +591,13 @@ function SwitchPanel({ node, doc, edit, analysis, issues, schema, onSelect }: {
         </Section>
       )}
       {otherIssues.length > 0 && (
-        <Section title="Altri problemi">
+        <Section title="Other issues">
           <Problems issues={otherIssues} />
         </Section>
       )}
       <div className="panel-actions">
         <button type="button" className="danger-button" onClick={() => { edit((d) => removeNode(d, node.id)); onSelect(null); }}>
-          Elimina {node.name}
+          Delete {node.name}
         </button>
       </div>
     </div>
@@ -624,31 +624,31 @@ function NetworkPanel({ network, doc, edit, analysis, issues, onSelect }: {
   return (
     <div className="panel">
       <h2 className="panel-title">
-        {network.kind === "lan" ? "LAN" : "Collegamento diretto"} <span className="mono">{network.name}</span>
+        {network.kind === "lan" ? "LAN" : "Direct link"} <span className="mono">{network.name}</span>
       </h2>
-      <Section title="Rete">
-        <TextField label="Nome" value={network.name} issues={onField(own, "name")} onChange={(v) => change((n) => void (n.name = v), `${network.id}.name`)} />
+      <Section title="Network">
+        <TextField label="Name" value={network.name} issues={onField(own, "name")} onChange={(v) => change((n) => void (n.name = v), `${network.id}.name`)} />
         <TextField
           label="Subnet"
           mono
           value={network.subnet}
-          placeholder={impliedSubnet(doc, network.id) ? `ricavata: ${impliedSubnet(doc, network.id)}` : network.kind === "link" ? "dal pool dei collegamenti" : "10.0.1.0/24"}
-          hint="Serve alle interfacce in auto: SK-F assegna gli indirizzi in ordine."
+          placeholder={impliedSubnet(doc, network.id) ? `derived: ${impliedSubnet(doc, network.id)}` : network.kind === "link" ? "from the direct-link pool" : "10.0.1.0/24"}
+          hint="Used for auto interfaces: SK-F assigns addresses in order."
           issues={onField(own, "subnet")}
           onChange={(v) => change((n) => void (n.subnet = optional(v) ?? null), `${network.id}.subnet`)}
         />
         <label className="check">
           <input type="checkbox" checked={network.capture} onChange={(e) => change((n) => void (n.capture = e.target.checked))} />
-          Cattura il traffico con Wireshark
+          Capture traffic with Wireshark
         </label>
         <Problems issues={own.filter((issue) => issue.target.field !== "subnet" && issue.target.field !== "name")} />
       </Section>
-      <Section title={`Collegati (${attached.length})`}>
-        {attached.length === 0 && <p className="field-hint">Nessun nodo collegato.</p>}
+      <Section title={`Connected interfaces (${attached.length})`}>
+        {attached.length === 0 && <p className="field-hint">No connected nodes.</p>}
         <ul className="members">
           {attached.map((member) => {
             const port = member.node.ports[member.index];
-            const ip = port.ip === "auto" ? analysis?.derived.ports[port.id] ?? "auto" : port.ip ?? "senza indirizzo";
+            const ip = port.ip === "auto" ? analysis?.derived.ports[port.id] ?? "auto" : port.ip ?? "no address";
             return (
               <li key={member.portId}>
                 <button type="button" className="link-button" onClick={() => onSelect({ kind: "node", id: member.node.id })}>
@@ -676,11 +676,11 @@ function NetworkPanel({ network, doc, edit, analysis, issues, onSelect }: {
               })
             }
           >
-            Trasforma in LAN
+            Convert to LAN
           </button>
         )}
         <button type="button" className="danger-button" onClick={() => { edit((d) => removeNetwork(d, network.id)); onSelect(null); }}>
-          Elimina {network.name}
+          Delete {network.name}
         </button>
       </div>
     </div>
@@ -708,16 +708,16 @@ function EdgePanel({ edgeId, doc, edit, onSelect }: { edgeId: string; doc: LabDo
   }
   return (
     <div className="panel">
-      <h2 className="panel-title">Cavo</h2>
+      <h2 className="panel-title">Cable</h2>
       <p className="mono cable-description">{description}</p>
       <div className="panel-actions">
         {edgeId.startsWith("k:") && (
           <button type="button" className="plain-button" onClick={() => onSelect({ kind: "network", id: edgeId.slice(2) })}>
-            Apri il collegamento
+            Open link
           </button>
         )}
         <button type="button" className="danger-button" onClick={() => { edit((d) => removeEdge(d, edgeId)); onSelect(null); }}>
-          Scollega
+          Disconnect
         </button>
       </div>
     </div>

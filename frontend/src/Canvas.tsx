@@ -139,7 +139,7 @@ const DeviceNode = memo(function DeviceNode({ id, data, selected }: NodeProps<De
   return (
     <div
       className={`device device-${node.type}${selected ? " is-selected" : ""}${data.state ? ` has-${data.state}` : ""}`}
-      title={data.issueCount ? `${data.issueCount} problemi: vedi il pannello in basso` : undefined}
+      title={data.issueCount ? `${data.issueCount} issues: see the panel below` : undefined}
     >
       <Handle type="source" id="anchor" position={Position.Top} className="anchor" isConnectable={false} />
       <div className="device-head">
@@ -152,13 +152,13 @@ const DeviceNode = memo(function DeviceNode({ id, data, selected }: NodeProps<De
       {node.type === "switch" && (
         <div className="device-meta mono">
           {data.subnet ? (
-            <span className={data.subnet.from ? "is-implied" : ""} title={data.subnet.from ? `Dichiarata su ${data.subnet.from}: stessa rete` : undefined}>
+            <span className={data.subnet.from ? "is-implied" : ""} title={data.subnet.from ? `Declared on ${data.subnet.from}: same network` : undefined}>
               {data.subnet.subnet}
             </span>
           ) : (
-            "nessuna subnet"
+            "no subnet"
           )}
-          {node.stp === false ? ", senza STP" : ""}
+          {node.stp === false ? ", no STP" : ""}
         </div>
       )}
       <div className="sockets">
@@ -171,7 +171,7 @@ const DeviceNode = memo(function DeviceNode({ id, data, selected }: NodeProps<De
             {socket.label}
           </span>
         ))}
-        <span className="socket socket-new" title={node.type === "switch" ? "Trascina da qui per collegare un nodo a una nuova porta" : "Trascina da qui per collegare una nuova interfaccia"}>
+        <span className="socket socket-new" title={node.type === "switch" ? "Drag from here to connect a node to a new port" : "Drag from here to connect a new interface"}>
           <Handle type="source" id="new" position={Position.Bottom} className="socket-handle" />+
         </span>
       </div>
@@ -190,10 +190,10 @@ const LanNode = memo(function LanNode({ data, selected }: NodeProps<LanFlowNode>
       <div className="lan-bar" style={{ height: LAN_HEIGHT }}>
         <span className="lan-name">{network.name}</span>
         <span className={`lan-subnet${network.subnet ? "" : " is-implied"}`}>
-          {network.subnet || data.implied || "nessuna subnet"}
+          {network.subnet || data.implied || "no subnet"}
         </span>
-        {network.capture && <span className="lan-capture" title="Catturata con Wireshark">cattura</span>}
-        <span className="lan-plug" title="Trascina da qui per collegare un nodo">
+        {network.capture && <span className="lan-capture" title="Captured with Wireshark">capture</span>}
+        <span className="lan-plug" title="Drag from here to connect a node">
           <Handle type="source" id="plug" position={Position.Right} className="socket-handle" />+
         </span>
       </div>

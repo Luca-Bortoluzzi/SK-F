@@ -91,7 +91,7 @@ def kathara_connect(lab_dir, node, script, timeout=TIMEOUT):
                 break
         else:
             proc.kill()
-            return 124, "Timeout durante kathara connect"
+            return 124, "Timeout during kathara connect"
     finally:
         os.close(master)
 
@@ -231,9 +231,9 @@ def main():
         die("No zombie nodes found. Check lab.conf or use --nodes.")
 
     copied = copy_script(root, lab_dir, Path(args.source), args.shared_script)
-    print(f"[OK] Script copiato in: {copied}")
+    print(f"[OK] Script copied to: {copied}")
     print(f"[INFO] Detected zombie nodes: {', '.join(nodes)}")
-    print("\n=== RISULTATO ===")
+    print("\n=== RESULT ===")
 
     failed = False
 
@@ -250,9 +250,9 @@ def main():
         status, _, detail = status_line.partition("|")
 
         if rc == 0 and status == "STARTED":
-            print(f"[AVVIATO] {node} | PID: {detail}")
+            print(f"[STARTED] {node} | PID: {detail}")
         elif rc == 0 and status == "RUNNING":
-            print(f"[GIÀ ATTIVO] {node} | PID: {detail}")
+            print(f"[ALREADY RUNNING] {node} | PID: {detail}")
         else:
             failed = True
             print(f"[FAILED] {node} -> {detail or output or 'unknown error'}")

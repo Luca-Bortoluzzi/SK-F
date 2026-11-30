@@ -35,7 +35,7 @@ next ones unless `--port` was given. Stop it with Ctrl+C.
 | Connect a node to a LAN | Drag from one of its interfaces (`eth0`) or from `+` onto the LAN bar; from a LAN, drag from the `+` at its right end |
 | Connect two nodes directly | Drag from an interface of one onto the other: the cable becomes a network of its own (`r1_r2`) |
 | Edit an element | Select it: its form opens on the right |
-| Disconnect | Select the cable and press Delete, or use **Scollega** |
+| Disconnect | Select the cable and press Delete, or use **Disconnect** |
 | Undo, redo, save | Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z), Ctrl+S |
 
 A cable dropped on a socket uses that interface. A cable dropped on the body
@@ -59,16 +59,16 @@ the one implied by its addresses.
 
 ### Forms
 
-* **Laboratorio** (nothing selected): lab name and metadata, the
+* **Lab** (nothing selected): lab name and metadata, the
   `addressing.point_to_point` pool, and the networks captured by Wireshark.
 * **Host / Router**: name, type, image, and the interfaces in order (network,
   `auto` / written address / none, move up or down, remove). Hosts also have a
   gateway, shown as derived when its LAN has a single router. Static routes,
   roles, the folder copied into the container and startup commands are under
-  **Avanzate**.
+  **Advanced**.
 * **Switch**: name, spanning tree, image, the subnet of its network, its ports
   and the node each one connects, and the addresses on its network.
-* **LAN / Collegamento diretto**: name, subnet, Wireshark capture, and the
+* **LAN / Direct link**: name, subnet, Wireshark capture, and the
   attached interfaces with their addresses. A direct link can be turned into a
   LAN.
 
@@ -79,17 +79,17 @@ and renaming a node or network in the drawing renames it in those sections too.
 ## Checking
 
 The drawing is validated about a third of a second after each change. The
-status at the top right says **Valido**, or how many errors and warnings there
-are. The **Problemi** panel lists them with the YAML line. Clicking a problem
+status at the top right says **Valid**, or how many errors and warnings there
+are. The **Problems** panel lists them with the YAML line. Clicking a problem
 selects the element, and the field concerned is outlined in its form. The
 **YAML** panel shows the file the drawing becomes.
 
-**Valida** checks immediately; **Esporta YAML** shows the text to copy or
+**Validate** checks immediately; **Export YAML** shows the text to copy or
 download without writing anything.
 
 ## Saving and generating
 
-**Salva** writes one file in the workspace (`configs/` by default):
+**Save** writes one file in the workspace (`configs/` by default):
 `<name>.yml`, the lab exactly as `skf validate` and `skf generate` read it. The
 drawing itself (positions and view) is not saved.
 
@@ -105,7 +105,7 @@ kept, and a renamed node keeps its comments. A file whose lab did not change is
 not rewritten at all. When something changes, ruamel.yaml normalizes spacing
 inside one-line mappings (`{network: lan, ip: auto}`) and trailing spaces.
 
-**Apri** lists the `.yml` files of the workspace. A lab always opens with an
+**Open** lists the `.yml` files of the workspace. A lab always opens with an
 automatic layout: routers in a row, LANs and switches above and below, and
 hosts beside their LAN or switch, or under their router. While you edit, the
 positions are kept (also in the browser draft); they are lost only when the
@@ -116,7 +116,7 @@ Opening and saving never changes what a file means, and never hides its errors:
 * keys the editor does not know, including misspelled ones, are kept and
   written back;
 * routing references to names the lab does not have are kept, and shown as
-  `(non esiste)`;
+  `(not found)`;
 * explicit defaults such as `type: host` or an area's `type: normal` stay
   written;
 * the order of `capture.networks` is kept.
@@ -132,7 +132,7 @@ key, so one node would be lost or two LANs would be joined. A repeated name is
 shown as an error on every element that has it. While it lasts, the YAML is not
 written, and saving and generating are refused.
 
-**Genera lab** validates again and writes `labs/<lab.name>/`, asking before it
+**Generate lab** validates again and writes `labs/<lab.name>/`, asking before it
 replaces an existing lab. The editor does not start labs: use `skf run
 <lab>` and `skf stop <lab>`, as the message suggests.
 

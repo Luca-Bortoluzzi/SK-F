@@ -143,7 +143,7 @@ function Editor() {
   );
 
   const discardChanges = useCallback(
-    async (action: string) => !dirty || ask("Modifiche non salvate", `Le modifiche a ${doc.lab.name || "questo lab"} andranno perse se ${action}.`, "Continua senza salvare", true),
+    async (action: string) => !dirty || ask("Unsaved changes", `Changes to ${doc.lab.name || "this lab"} will be lost if you ${action}.`, "Continue without saving", true),
     [ask, dirty, doc.lab.name],
   );
 
@@ -196,25 +196,25 @@ function Editor() {
   }, [dirty]);
 
   useEffect(() => {
-    if (project) document.title = `${project}${dirty ? " (modificato)" : ""} · SK-F editor`;
+    if (project) document.title = `${project}${dirty ? " (modified)" : ""} · SK-F editor`;
     else document.title = "SK-F editor";
   }, [project, dirty]);
 
   // -- actions ----------------------------------------------------------------------------
 
   const newLab = useCallback(async () => {
-    if (!(await discardChanges("crei un lab nuovo"))) return;
+    if (!(await discardChanges("create a new lab"))) return;
     load(emptyDocument(), null, null);
   }, [discardChanges, load]);
 
   const openProject = useCallback(
     async (name: string) => {
       setDialog(null);
-      setBusy("Apertura…");
+      setBusy("Opening…");
       try {
         const opened = await api.open(name);
         load(opened.document, opened.name, opened.base);
-        toast("info", `Aperto configs/${name}.yml`);
+        toast("info", `Opened configs/${name}.yml`);
       } catch (error) {
         if (error instanceof ApiError && error.reason === "not-representable") {
           // The editor would change this file: it has to be fixed as text first.
@@ -222,12 +222,12 @@ function Editor() {
           toast(
             "error",
             <>
-              <strong>configs/{name}.yml non si apre nell'editor</strong>: aprendolo e salvandolo cambierebbe il file.
-              Correggilo nel testo, poi riaprilo.
+              <strong>configs/{name}.yml cannot be opened in the editor</strong>: opening and saving it would change the file.
+              Edit the YAML to fix it, then reopen it.
               <span className="toast-detail mono">{error.message}</span>
               {issues.slice(0, 4).map((issue, index) => (
                 <span key={index} className="toast-detail">
-                  {issue.line !== null ? `riga ${issue.line}: ` : ""}
+                  {issue.line !== null ? `line ${issue.line}: ` : ""}
                   {issue.message}
                 </span>
               ))}
@@ -245,7 +245,7 @@ function Editor() {
   );
 
   const showOpen = useCallback(async () => {
-    if (!(await discardChanges("apri un altro lab"))) return;
+    if (!(await discardChanges("open another lab"))) return;
     setDialog({ kind: "open", projects: null, workspace: "" });
     try {
       const listed = await api.projects();
@@ -259,30 +259,30 @@ function Editor() {
   const saveTo = useCallback(
     async (name: string, overwrite = false) => {
       setDialog(null);
-      setBusy("Salvataggio…");
+      setBusy("Saving…");
       try {
         const answer = await api.save(name, doc, name === project ? base : null, overwrite);
         setProject(name);
         setBase(answer.base);
         setSaved(fingerprint(doc));
         writeDraft(null);
-        toast("success", `Salvato in configs/${name}.yml`);
+        toast("success", `Saved to configs/${name}.yml`);
       } catch (error) {
         if (error instanceof ApiError && error.status === 409) {
           const changed = error.reason === "changed";
           const ok = await ask(
-            changed ? "Il file è cambiato" : "Il file esiste già",
+            changed ? "File changed" : "File already exists",
             changed
-              ? `configs/${name}.yml è stato modificato fuori dall'editor dopo l'apertura. Salvando, quelle modifiche si perdono.`
-              : `configs/${name}.yml esiste già. Salvando, il suo contenuto viene sostituito.`,
-            "Sovrascrivi",
+              ? `configs/${name}.yml has changed outside the editor since it was opened. Saving will replace those changes.`
+              : `configs/${name}.yml already exists. Saving will replace its contents.`,
+            "Overwrite",
             true,
           );
           if (ok) await saveTo(name, true);
         } else if (error instanceof ApiError && error.analysis) {
           setAnalysis(error.analysis);
           setDrawer("problems");
-          toast("error", "Non salvato: il lab ha errori. Correggili e riprova.");
+          toast("error", "Not saved: the lab has errors. Fix them and try again.");
         } else {
           toast("error", error instanceof Error ? error.message : String(error));
         }
@@ -309,13 +309,13 @@ function Editor() {
 
   const generate = useCallback(
     async (overwrite = false) => {
-      setBusy("Generazione…");
+      setBusy("Generating…");
       try {
         const answer = await api.generate(doc, project, overwrite);
         toast(
           "success",
           <>
-            <strong>Lab generato</strong> in <span className="mono">{answer.lab_dir}</span>
+            <strong>Lab generated</strong> at <span className="mono">{answer.lab_dir}</span>
             <span className="toast-commands">
               {answer.next.map((command) => (
                 <code key={command}>{command}</code>
@@ -327,19 +327,19 @@ function Editor() {
       } catch (error) {
         if (error instanceof ApiError && error.status === 409) {
           const ok = await ask(
-            "Il lab esiste già",
+            "Lab already exists",
             <>
-              La cartella <span className="mono">labs/{doc.lab.name}</span> esiste già. Rigenerandola viene sostituita; se il lab è
-              in esecuzione, fermalo prima con <code>skf stop {doc.lab.name}</code>.
+              The folder <span className="mono">labs/{doc.lab.name}</span> already exists. Regenerating will replace it. If the lab is
+              running, stop it first with <code>skf stop {doc.lab.name}</code>.
             </>,
-            "Rigenera",
+            "Regenerate",
             true,
           );
           if (ok) await generate(true);
         } else if (error instanceof ApiError && error.analysis) {
           setAnalysis(error.analysis);
           setDrawer("problems");
-          toast("error", "Lab non generato: ci sono errori da correggere.");
+          toast("error", "Lab not generated: fix the reported errors first.");
         } else {
           toast("error", error instanceof Error ? error.message : String(error));
         }
@@ -450,23 +450,23 @@ function Editor() {
   // -- view ---------------------------------------------------------------------------------
 
   const status = unreachable
-    ? { kind: "error", text: "Server non raggiungibile" }
+    ? { kind: "error", text: "Server unreachable" }
     : !analysis || checking
-      ? { kind: "pending", text: "Verifica…" }
+      ? { kind: "pending", text: "Validating…" }
       : analysis.valid && issues.warnings === 0
-        ? { kind: "ok", text: "Valido" }
+        ? { kind: "ok", text: "Valid" }
         : analysis.valid
-          ? { kind: "warning", text: `Valido, ${issues.warnings} ${issues.warnings === 1 ? "avviso" : "avvisi"}` }
+          ? { kind: "warning", text: `Valid, ${issues.warnings} ${issues.warnings === 1 ? "warning" : "warnings"}` }
           : {
               kind: "error",
-              text: `${issues.errors} ${issues.errors === 1 ? "errore" : "errori"}${issues.warnings ? `, ${issues.warnings} ${issues.warnings === 1 ? "avviso" : "avvisi"}` : ""}`,
+              text: `${issues.errors} ${issues.errors === 1 ? "error" : "errors"}${issues.warnings ? `, ${issues.warnings} ${issues.warnings === 1 ? "warning" : "warnings"}` : ""}`,
             };
 
   const palette: { kind: "router" | "host" | "switch" | "lan"; label: string; glyph: ReactNode; hint: string }[] = [
-    { kind: "router", label: "Router", glyph: <RouterGlyph size={30} />, hint: "Inoltra tra le reti; FRR per il routing" },
-    { kind: "host", label: "Host", glyph: <HostGlyph size={30} />, hint: "Client, server, attaccante…" },
-    { kind: "switch", label: "Switch", glyph: <SwitchGlyph size={30} />, hint: "Switch con spanning tree: collega host, router e altri switch" },
-    { kind: "lan", label: "LAN", glyph: <LanGlyph size={30} />, hint: "Una rete condivisa da host e router" },
+    { kind: "router", label: "Router", glyph: <RouterGlyph size={30} />, hint: "Forwards traffic between networks; uses FRR for routing" },
+    { kind: "host", label: "Host", glyph: <HostGlyph size={30} />, hint: "Client, server, attacker…" },
+    { kind: "switch", label: "Switch", glyph: <SwitchGlyph size={30} />, hint: "Switch with spanning tree: connects hosts, routers and other switches" },
+    { kind: "lan", label: "LAN", glyph: <LanGlyph size={30} />, hint: "A network shared by hosts and routers" },
   ];
 
   return (
@@ -474,25 +474,25 @@ function Editor() {
       <header className="toolbar">
         <div className="brand">
           <span className="brand-mark">SK-F</span>
-          <span className="brand-file mono" title={project ? `configs/${project}.yml` : "Non ancora salvato"}>
-            {project ? `${project}.yml` : "nuovo lab"}
-            {dirty && <span className="dirty" aria-label="modifiche non salvate">●</span>}
+          <span className="brand-file mono" title={project ? `configs/${project}.yml` : "Not saved yet"}>
+            {project ? `${project}.yml` : "new lab"}
+            {dirty && <span className="dirty" aria-label="unsaved changes">●</span>}
           </span>
         </div>
         <nav className="actions" aria-label="File">
-          <button type="button" onClick={() => void newLab()}>Nuovo</button>
-          <button type="button" onClick={() => void showOpen()}>Apri</button>
-          <button type="button" onClick={save} title="Ctrl+S">Salva</button>
-          <button type="button" onClick={() => setDialog({ kind: "save-as" })}>Salva come</button>
+          <button type="button" onClick={() => void newLab()}>New</button>
+          <button type="button" onClick={() => void showOpen()}>Open</button>
+          <button type="button" onClick={save} title="Ctrl+S">Save</button>
+          <button type="button" onClick={() => setDialog({ kind: "save-as" })}>Save as</button>
         </nav>
-        <nav className="actions" aria-label="Modifica">
-          <button type="button" disabled={!history.past.length} onClick={() => dispatch({ type: "undo" })} title="Ctrl+Z">Annulla</button>
-          <button type="button" disabled={!history.future.length} onClick={() => dispatch({ type: "redo" })} title="Ctrl+Y">Ripeti</button>
+        <nav className="actions" aria-label="Edit">
+          <button type="button" disabled={!history.past.length} onClick={() => dispatch({ type: "undo" })} title="Ctrl+Z">Undo</button>
+          <button type="button" disabled={!history.future.length} onClick={() => dispatch({ type: "redo" })} title="Ctrl+Y">Redo</button>
         </nav>
         <nav className="actions" aria-label="Lab">
-          <button type="button" onClick={() => void validateNow()}>Valida</button>
-          <button type="button" onClick={() => void exportYaml()}>Esporta YAML</button>
-          <button type="button" className="primary-button" disabled={!!busy} onClick={() => void generate()}>Genera lab</button>
+          <button type="button" onClick={() => void validateNow()}>Validate</button>
+          <button type="button" onClick={() => void exportYaml()}>Export YAML</button>
+          <button type="button" className="primary-button" disabled={!!busy} onClick={() => void generate()}>Generate lab</button>
         </nav>
         <button type="button" className={`status status-${status.kind}`} onClick={() => setDrawer("problems")}>
           {busy ?? status.text}
@@ -502,7 +502,7 @@ function Editor() {
       {draft && (
         <div className="draft-banner" role="status">
           <span>
-            C'è una bozza non salvata di <strong>{draft.doc.lab.name || "un lab"}</strong> del {new Date(draft.at).toLocaleString("it-IT")}.
+            There is an unsaved draft of <strong>{draft.doc.lab.name || "a lab"}</strong> from {new Date(draft.at).toLocaleString("en-GB")}.
           </span>
           <button
             type="button"
@@ -512,7 +512,7 @@ function Editor() {
               setDraft(null);
             }}
           >
-            Ripristina
+            Restore
           </button>
           <button
             type="button"
@@ -522,20 +522,20 @@ function Editor() {
               setDraft(null);
             }}
           >
-            Scarta
+            Discard
           </button>
         </div>
       )}
 
       <div className="workspace">
-        <aside className="palette" aria-label="Elementi">
+        <aside className="palette" aria-label="Elements">
           {palette.map((item) => (
             <button
               key={item.kind}
               type="button"
               className={`palette-item palette-${item.kind}`}
               draggable
-              title={`${item.hint}. Trascinalo sul disegno o fai clic per aggiungerlo.`}
+              title={`${item.hint}. Drag it onto the canvas or click to add it.`}
               onDragStart={(event) => {
                 event.dataTransfer.setData("application/x-skf", item.kind);
                 event.dataTransfer.effectAllowed = "copy";
@@ -571,7 +571,7 @@ function Editor() {
           />
         </main>
 
-        <aside className="inspector" aria-label="Proprietà">
+        <aside className="inspector" aria-label="Properties">
           <Inspector doc={doc} selection={selection} edit={edit} analysis={analysis} issues={issues} schema={schema} onSelect={setSelection} />
         </aside>
       </div>
@@ -580,7 +580,7 @@ function Editor() {
         {toasts.map((item) => (
           <div key={item.id} className={`toast toast-${item.kind}`}>
             <div className="toast-text">{item.text}</div>
-            <button type="button" aria-label="Chiudi" onClick={() => setToasts((list) => list.filter((t) => t.id !== item.id))}>
+            <button type="button" aria-label="Close" onClick={() => setToasts((list) => list.filter((t) => t.id !== item.id))}>
               ✕
             </button>
           </div>
@@ -597,7 +597,7 @@ function Editor() {
         />
       )}
       {dialog?.kind === "save-as" && (
-        <SaveAsDialog initial={project ?? doc.lab.name ?? "nuovo_lab"} onSave={(name) => void saveTo(name)} onClose={() => setDialog(null)} />
+        <SaveAsDialog initial={project ?? doc.lab.name ?? "new_lab"} onSave={(name) => void saveTo(name)} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "yaml" && <YamlDialog name={project ?? doc.lab.name ?? "lab"} yaml={dialog.yaml} onClose={() => setDialog(null)} />}
       {confirmRequest && <ConfirmDialog request={confirmRequest} />}

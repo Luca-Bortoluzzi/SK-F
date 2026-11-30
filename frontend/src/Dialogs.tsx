@@ -49,7 +49,7 @@ export function ConfirmDialog({ request }: { request: ConfirmRequest }) {
       actions={
         <>
           <button type="button" className="plain-button" onClick={() => request.resolve(false)}>
-            Annulla
+            Cancel
           </button>
           <button
             type="button"
@@ -75,10 +75,10 @@ export function OpenDialog({ projects, workspace, current, onOpen, onClose }: {
   onClose: () => void;
 }) {
   return (
-    <Modal title="Apri un lab" onClose={onClose}>
+    <Modal title="Open a lab" onClose={onClose}>
       <p className="dialog-note mono">{workspace}</p>
-      {projects === null && <p>Lettura della cartella…</p>}
-      {projects?.length === 0 && <p>Nessun file .yml nella cartella: crea un lab nuovo e salvalo.</p>}
+      {projects === null && <p>Reading folder…</p>}
+      {projects?.length === 0 && <p>No .yml files in this folder: create a new lab and save it.</p>}
       <ul className="project-list">
         {projects?.map((project) => (
           <li key={project.name}>
@@ -100,15 +100,15 @@ export function SaveAsDialog({ initial, onSave, onClose }: { initial: string; on
   const valid = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(name) && !name.includes("..");
   return (
     <Modal
-      title="Salva il lab"
+      title="Save the lab"
       onClose={onClose}
       actions={
         <>
           <button type="button" className="plain-button" onClick={onClose}>
-            Annulla
+            Cancel
           </button>
           <button type="button" className="primary-button" disabled={!valid} onClick={() => onSave(name)}>
-            Salva
+            Save
           </button>
         </>
       }
@@ -120,14 +120,14 @@ export function SaveAsDialog({ initial, onSave, onClose }: { initial: string; on
         }}
       >
         <label className="field">
-          <span className="label">Nome del file in configs/</span>
+          <span className="label">File name in configs/</span>
           <span className="save-name">
             <input className="input mono" value={name} onChange={(e) => setName(e.target.value)} spellCheck={false} />
             <span className="mono">.yml</span>
           </span>
         </label>
-        {!valid && <p className="field-problems problem-error">Usa lettere, cifre, punto, trattino e trattino basso.</p>}
-        <p className="field-hint">Si salva solo il lab: la disposizione del disegno non viene salvata.</p>
+        {!valid && <p className="field-problems problem-error">Use letters, digits, periods, hyphens and underscores.</p>}
+        <p className="field-hint">Only the lab is saved; the canvas layout is not saved.</p>
       </form>
     </Modal>
   );
@@ -157,10 +157,10 @@ export function YamlDialog({ name, yaml, onClose }: { name: string; yaml: string
               void navigator.clipboard?.writeText(yaml).then(() => setCopied(true));
             }}
           >
-            {copied ? "Copiato" : "Copia"}
+            {copied ? "Copied" : "Copy"}
           </button>
           <button type="button" className="primary-button" data-autofocus onClick={download}>
-            Scarica il file
+            Download file
           </button>
         </>
       }

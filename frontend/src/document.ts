@@ -12,7 +12,7 @@ export function newId(prefix: string): string {
   return `${prefix}${random}`;
 }
 
-export function emptyDocument(name = "nuovo_lab"): LabDocument {
+export function emptyDocument(name = "new_lab"): LabDocument {
   return {
     version: 1,
     revision: 0,
@@ -216,27 +216,27 @@ export type Endpoint =
 
 /** Connect two endpoints. Returns a message when the connection makes no sense. */
 export function connect(doc: LabDocument, a: Endpoint, b: Endpoint, ids: { port: string[]; link: string }): string | null {
-  if (a.kind === "lan" && b.kind === "lan") return "Due LAN non si collegano tra loro: serve un router in mezzo.";
-  if (a.kind !== "lan" && b.kind !== "lan" && a.node === b.node) return "Un nodo non si collega a sé stesso.";
+  if (a.kind === "lan" && b.kind === "lan") return "Two LANs cannot be connected directly: place a router between them.";
+  if (a.kind !== "lan" && b.kind !== "lan" && a.node === b.node) return "A node cannot connect to itself.";
   const switchEnd = [a, b].some((end) => end.kind !== "lan" && isSwitch(findNode(doc, end.node)));
   if (switchEnd && (a.kind === "lan" || b.kind === "lan")) {
-    return "Uno switch si collega con un cavo a host, router o altri switch, non a una LAN.";
+    return "Connect a switch to a host, router or another switch, rather than a LAN.";
   }
 
   let nextPortId = 0;
   const resolve = (end: Endpoint): { node: LabNode; portId: string } | { network: string } | string => {
     if (end.kind === "lan") return { network: end.network };
     const node = findNode(doc, end.node);
-    if (!node) return "Nodo sconosciuto.";
+    if (!node) return "Unknown node.";
     if (end.kind === "new-port") {
       const portId = ids.port[nextPortId++];
       node.ports.push(isSwitch(node) ? { id: portId, connect: null } : { id: portId, network: null, ip: "auto" });
       return { node, portId };
     }
     const port = node.ports.find((p) => p.id === end.port);
-    if (!port) return "Interfaccia sconosciuta.";
+    if (!port) return "Unknown interface.";
     if (!isFree(node, port)) {
-      return `${node.name}:${portLabel(node.ports.indexOf(port))} è già collegata: scollegala o usa una nuova porta.`;
+      return `${node.name}:${portLabel(node.ports.indexOf(port))} is already connected: disconnect it or use a new port.`;
     }
     return { node, portId: port.id };
   };

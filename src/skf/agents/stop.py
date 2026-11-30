@@ -45,7 +45,7 @@ def send_stop(ip):
         with socket.create_connection((ip, ZOMBIE_PORT), timeout=4) as sock:
             sock.sendall(b"STOP\n")
             reply = sock.recv(1024).decode(errors="ignore").strip()
-        print(f"[OK] Zombie {ip}: stop inviato" + (f" - {reply}" if reply else ""))
+        print(f"[OK] Zombie {ip}: stop sent" + (f" - {reply}" if reply else ""))
     except Exception as exc:
         print(f"[ERROR] Zombie {ip} is unreachable: {exc}")
 
@@ -65,7 +65,7 @@ if not zombies:
     print(f"[ERROR] {zombies_file} contains no zombie IP addresses")
     raise SystemExit(1)
 
-print(f"[INFO] Invio STOP agli zombie: {', '.join(zombies)}")
+print(f"[INFO] Sending STOP to zombies: {', '.join(zombies)}")
 
 threads = []
 for ip in zombies:
@@ -76,7 +76,7 @@ for ip in zombies:
 for thread in threads:
     thread.join()
 
-print("[OK] Stop completato.")
+print("[OK] Stop complete.")
 PY
 fi
 """.replace("__NODE__", node)
