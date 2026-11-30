@@ -230,6 +230,8 @@ start_lab() {
     printf '[SIM] $ (cd %q && yes n | kathara lstart --noterminals)\n' "$LAB_DIR"
     (( DRY_RUN )) && return 0
     (cd "$LAB_DIR" && set +o pipefail && yes n | kathara lstart --noterminals)
+    # Switches forward nothing until spanning tree has converged (about 30 s).
+    (cd "$ROOT" && python3 -m skf.containers wait-stp "$LAB_DIR") || true
 }
 
 emit_remote_script() {

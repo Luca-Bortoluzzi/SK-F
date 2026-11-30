@@ -17,5 +17,5 @@ venv/
 .idea/
 *.swp
 .DS_Store
-
+tests/
 *.pdf

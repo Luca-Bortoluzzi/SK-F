@@ -18,6 +18,9 @@ See the [repository layout](../README.md#repository-layout) for folder responsib
 | `src/skf/generator/lexer.py` | YAML token tree, vocabulary and literal checks |
 | `src/skf/generator/parser.py` | Structure, lab model, semantic rules and derived values |
 | `src/skf/generator/gen_lab.py`, `issues.py` | Lab generation and positioned diagnostics |
+| `src/skf/web/project.py` | Editor documents: conversion to and from YAML (comments kept), automatic layout, diagnostics mapped to elements |
+| `src/skf/web/server.py` | `skf ui` server: JSON API, session token, static page |
+| `frontend/` | Editor page sources (React, TypeScript, React Flow); built into `src/skf/web/static/` |
 | `src/skf/measurements.py` | Concurrent client measurements and CSV/log writing |
 | `src/skf/reports/connections.py`, `server.py` | Connection and service/container reports |
 | `src/skf/agents/` | Host-side helpers for the manual load workflow |
@@ -29,7 +32,8 @@ See the [repository layout](../README.md#repository-layout) for folder responsib
 
 Install the checkout in editable mode with `python3 -m pip install -e .`.
 PyYAML is required; `python3 -m pip install -e '.[plots]'` also installs
-Matplotlib. There is no dependency lockfile. Other host-side imports use the
+Matplotlib, and `'.[ui]'` FastAPI, Uvicorn and ruamel.yaml for `skf ui`
+(see the [editor guide](editor.md) to rebuild its page). There is no Python dependency lockfile. Other host-side imports use the
 Python standard library. The editable installation retains access to the
 repository's `configs/`, `scripts/` and generated data folders.
 
@@ -53,10 +57,10 @@ PYTHONPATH=src python3 -m skf --help
    `Node`, `Interface`), applies the semantic rules and computes every derived
    value once: automatic interface addresses, gateways, the interfaces where
    each protocol runs, BGP session addresses, loopbacks and redistribution.
-4. `gen_lab.py` renders the model into `.<lab.name>.new` and replaces the
-   destination through an intermediate `.<lab.name>.old` folder. The final
-   rename sequence has no automatic rollback; see the
-   [generation behavior](configuration.md#generate-or-validate-a-lab).
+4. `gen_lab.py` renders the model into a hidden staging folder and swaps it with
+   the destination under a per-lab lock, putting the previous lab back if the
+   swap fails; see the [generation behavior](configuration.md#generate-or-validate-a-lab).
+   `read_lab_text` runs steps 1-3 on text in memory (the editor uses it).
 
 All findings go to one `IssueReport` and are printed together, in file order.
 `skf validate` (or `--validate-only` on the direct generator) stops after step 3.
@@ -110,22 +114,33 @@ if the runner started it and `--keep-running` is off.
 
 ## Checks for changes
 
-The current checkout has no `tests/` suite. Its repository checks need PyYAML
-and run without Docker or Katharà:
+Two kinds of checks run without Docker or Katharà:
 
 ```bash
-python3 scripts/check.py
+python3 -m unittest discover -s tests -t . -v   # regression tests
+python3 scripts/check.py                        # smoke checks
 ```
 
-This checks Python and Bash syntax, command imports and help, validation and
-generation of every YAML example, and simulator dry runs for `dos_lab` and
-`mitigation`. Generated files go to a temporary directory; existing labs,
-results and logs are left in place. GitHub Actions runs this same command on
-Python 3.10 and 3.12.
+The `tests/` suite covers:
 
-These are smoke checks, not a replacement for semantic regression tests or
-container integration tests. When a test suite is added, keep it under a
-top-level `tests/` directory and import from the installed `skf` package.
+* every validator rule, with one fixture per rule in `tests/rules/`;
+* the generated files of the examples and of `tests/labs/`, compared with
+  `tests/golden/`;
+* safe generation (`write_lab`, `read_lab_text`) and the `skf` command;
+* the editor: conversions, lossless opening, the API, locks and links.
+
+After an intended change to the generated files, refresh the goldens with
+`SKF_UPDATE_GOLDEN=1 python3 -m unittest tests.test_examples` and review the
+diff. The editor tests are skipped unless fastapi, ruamel.yaml and httpx are
+installed.
+
+`scripts/check.py` checks Python and Bash syntax, command imports and help,
+validation and generation of every YAML example, and simulator dry runs for
+`dos_lab` and `mitigation`. Generated files go to a temporary directory;
+existing labs, results and logs are left in place. GitHub Actions runs both on
+Python 3.10 and 3.12, and builds the editor page.
+
+Neither replaces container integration tests: for runtime changes, also run a lab.
 
 Generate into a temporary directory to inspect changes without overwriting labs:
 

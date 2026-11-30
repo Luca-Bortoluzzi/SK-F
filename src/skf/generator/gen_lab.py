@@ -10,6 +10,7 @@ addresses, loopbacks, redistribution). This module only renders that model:
     labs/<lab>/<node>/...            the node's ``files`` folder
     labs/<lab>/<node>/etc/frr/       daemons, frr.conf, vtysh.conf (routers)
     labs/<lab>/roles.conf            node roles for the measurement tools
+    labs/<lab>/switches.conf         switches and their spanning tree, read by skf run
 
 The folder is written next to the target and swapped in only when complete,
 so a failure never leaves a half-generated lab.
@@ -18,8 +19,11 @@ so a failure never leaves a half-generated lab.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import ipaddress
 import os
+import secrets
 import shutil
 import sys
 from pathlib import Path
@@ -32,6 +36,7 @@ from skf.generator.parser import Lab, Node, read_lab
 FRR_DAEMONS = ("bgpd", "ospfd", "ospf6d", "ripd", "ripngd", "isisd", "pimd", "ldpd", "nhrpd", "eigrpd",
                "babeld", "sharpd", "pbrd", "bfdd", "fabricd")
 PROTOCOL_DAEMON = {"ospf": "ospfd", "rip": "ripd", "bgp": "bgpd"}
+SWITCH_BRIDGE = "br0"  # the bridge that makes a switch out of its ports
 IGNORED_FILES = shutil.ignore_patterns("__pycache__", "*.pyc", ".git", ".DS_Store")
 
 # Redistributed routes are tagged, and tagged routes are never redistributed
@@ -73,7 +78,9 @@ def render_lab_conf(lab: Lab, capture: list[str], dictionary: Dictionary) -> str
     for node in lab.nodes.values():
         name = node.name
         for interface in node.interfaces:
-            lines.append(f"{name}[{interface.index}]={_quote(interface.network)}")
+            lines.append(f"{name}[{interface.index}]={_quote(interface.domain)}")
+        for port in node.ports:
+            lines.append(f"{name}[{port.index}]={_quote(port.domain)}")
         lines.append(f"{name}[image]={_quote(node.image)}")
 
         options = node.kathara
@@ -118,8 +125,20 @@ def render_lab_conf(lab: Lab, capture: list[str], dictionary: Dictionary) -> str
 # ---------------------------------------------------------------------------
 
 
+def render_switch(node: Node) -> list[str]:
+    """A switch: its ports in one Linux bridge, with 802.1D spanning tree unless stp is false."""
+    lines = [f"ip link add {SWITCH_BRIDGE} type bridge stp_state {1 if node.stp else 0}"]
+    for port in node.ports:
+        lines.append(f"ip link set {port.name} master {SWITCH_BRIDGE}")
+        lines.append(f"ip link set {port.name} up")
+    lines.append(f"ip link set {SWITCH_BRIDGE} up")
+    return lines
+
+
 def render_startup(node: Node) -> str:
     blocks: list[list[str]] = []
+    if node.is_switch:
+        blocks.append(render_switch(node))
 
     addresses = [f"ip address add {interface.ip} dev {interface.name}" for interface in node.interfaces if interface.ip]
     if node.loopback is not None:
@@ -257,7 +276,7 @@ def _write(path: Path, text: str) -> None:
 
 
 def _write_lab_files(lab: Lab, lab_dir: Path, capture: list[str], dictionary: Dictionary, zombies: tuple[str, list[str]] | None) -> None:
-    lab_dir.mkdir(parents=True)
+    lab_dir.mkdir(parents=True, exist_ok=True)
     _write(lab_dir / "lab.conf", render_lab_conf(lab, capture, dictionary))
 
     for node in lab.nodes.values():
@@ -270,6 +289,10 @@ def _write_lab_files(lab: Lab, lab_dir: Path, capture: list[str], dictionary: Di
             _write(frr_dir / "daemons", render_daemons(node))
             _write(frr_dir / "frr.conf", render_frr_conf(node))
             _write(frr_dir / "vtysh.conf", "service integrated-vtysh-config\n")
+
+    switches = [f"{node.name} {'stp' if node.stp else 'no-stp'}" for node in lab.nodes.values() if node.is_switch]
+    if switches:
+        _write(lab_dir / "switches.conf", "# switch spanning-tree\n" + "\n".join(switches) + "\n")
 
     roles = [f"{node.name} {' '.join(node.roles)}" for node in lab.nodes.values() if node.roles]
     if roles:
@@ -288,30 +311,67 @@ def write_lab(
     dictionary: Dictionary,
     zombies: tuple[str, list[str]] | None = None,
 ) -> Path:
-    """Generate the lab folder. An existing folder is replaced only when ``overwrite`` is set."""
+    """Generate the lab folder. An existing folder is replaced only when ``overwrite`` is set.
+
+    The lab is written to a uniquely named folder beside the target and swapped
+    in only when complete, under a lock per lab, so concurrent generations (from
+    the CLI and the UI) never mix their files. If the swap fails, the previous
+    lab is put back.
+    """
     lab_dir = output_dir / lab.name
-    if lab_dir.exists() and not overwrite:
-        raise FileExistsError(f"{lab_dir} already exists: use --force to replace it")
-
     output_dir.mkdir(parents=True, exist_ok=True)
-    staging = output_dir / f".{lab.name}.new"
-    previous = output_dir / f".{lab.name}.old"
-    for leftover in (staging, previous):
-        if leftover.exists():
-            shutil.rmtree(leftover)
+    with _lab_lock(output_dir, lab.name):
+        if lab_dir.exists() and not overwrite:
+            raise FileExistsError(f"{lab_dir} already exists: use --force to replace it")
 
-    try:
-        _write_lab_files(lab, staging, capture, dictionary, zombies)
-    except BaseException:
-        shutil.rmtree(staging, ignore_errors=True)
-        raise
+        staging = _unique_dir(output_dir, lab.name, "new")
+        try:
+            _write_lab_files(lab, staging, capture, dictionary, zombies)
+        except BaseException:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
 
-    if lab_dir.exists():
-        lab_dir.rename(previous)
-    staging.rename(lab_dir)
-    if previous.exists():
-        shutil.rmtree(previous)
+        previous = None
+        if lab_dir.exists():
+            previous = _unique_dir(output_dir, lab.name, "old")
+            previous.rmdir()  # only its unique name is needed
+            lab_dir.rename(previous)
+        try:
+            staging.rename(lab_dir)
+        except BaseException:
+            if previous is not None and not lab_dir.exists():
+                previous.rename(lab_dir)  # roll back: the old lab stays usable
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
+        if previous is not None:
+            shutil.rmtree(previous, ignore_errors=True)
     return lab_dir
+
+
+def _unique_dir(output_dir: Path, name: str, kind: str) -> Path:
+    """A new, empty, hidden folder .<name>.<random>.<kind> in output_dir.
+
+    Created with mkdir, so it gets the usual permissions (0777 minus the umask):
+    the staging folder becomes the lab, and tempfile.mkdtemp would leave it 0700.
+    """
+    while True:
+        candidate = output_dir / f".{name}.{secrets.token_hex(4)}.{kind}"
+        try:
+            candidate.mkdir()
+            return candidate
+        except FileExistsError:
+            continue
+
+
+@contextlib.contextmanager
+def _lab_lock(output_dir: Path, name: str):
+    """Exclusive lock on one lab name in output_dir, held while it is (re)generated."""
+    with open(output_dir / f".{name}.lock", "w", encoding="utf-8") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
 
 
 # ---------------------------------------------------------------------------
@@ -327,7 +387,8 @@ def select_capture(lab: Lab, selection: str | None, dictionary: Dictionary) -> l
     """
     if selection is None:
         return list(lab.capture)
-    networks = list(lab.networks())
+    switch_networks = lab.switch_networks()
+    networks = [network for network in lab.networks() if network not in switch_networks]
     chosen: list[str] = []
     for token in (part.strip() for part in selection.replace(";", ",").split(",")):
         if not token:
@@ -340,9 +401,11 @@ def select_capture(lab: Lab, selection: str | None, dictionary: Dictionary) -> l
             name = token[5:]
             if name not in lab.nodes:
                 raise ValueError(f"--capture: node '{name}' does not exist")
-            chosen.extend(interface.network for interface in lab.nodes[name].interfaces)
+            chosen.extend(interface.network for interface in lab.nodes[name].interfaces if interface.switch is None)
         elif token in networks:
             chosen.append(token)
+        elif token in switch_networks or token in {node.name for node in lab.nodes.values() if node.is_switch}:
+            raise ValueError(f"--capture: capturing the network of switch '{token}' is not supported yet")
         else:
             raise ValueError(f"--capture: network '{token}' does not exist (networks: {', '.join(networks)})")
     chosen = list(dict.fromkeys(chosen))

@@ -13,6 +13,8 @@ dependencies = ["PyYAML"]
 
 [project.optional-dependencies]
 plots = ["matplotlib"]
+# skf ui: the graphical editor (the page itself is prebuilt in src/skf/web/static)
+ui = ["fastapi>=0.100", "uvicorn>=0.23", "ruamel.yaml>=0.17"]
 
 [project.scripts]
 skf = "skf.cli:main"
@@ -22,3 +24,4 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "skf.generator" = ["dictionary.yml"]
+"skf.web" = ["static/*", "static/assets/*"]

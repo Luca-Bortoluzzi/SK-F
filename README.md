@@ -22,6 +22,8 @@ SK-F/
     generator/           YAML dictionary, validation and lab generation
     reports/             connection and server reports
     agents/              host helpers for the manual load workflow
+    web/                 skf ui: editor server and the built page (static/)
+  frontend/              sources of the editor page (React, React Flow)
   scripts/               direct commands, shell automation and local checks
   configs/               example YAML labs and files copied into their nodes
   attacks/               alternative in-container load implementations
@@ -127,18 +129,19 @@ Client and service images must contain Python 3; clients also need `ping`.
 | --- | --- |
 | `skf validate configs/dos_lab.yml` | check a lab file and print diagnostics with line and column |
 | `skf generate configs/dos_lab.yml` | validate and write the Katharà lab to `labs/<lab.name>/` |
-| `skf run configs/Test1.yml` | start any lab with Katharà (`--no-terminals` opens no terminal); a lab file never generated is generated first |
+| `skf run configs/Test1.yml` | start any lab with Katharà (`--no-terminals` opens no terminal); the lab is generated first if it is missing or older than its file |
 | `skf run dos_lab --mode baseline` | run an experiment on a lab with server, attacker and zombies (options as for `simulate.sh`) |
 | `skf stop dos_lab` | stop a running lab |
+| `skf ui` | draw, validate, save and generate labs in a local web editor ([guide](docs/editor.md)) |
 | `skf results` | list labs with saved results |
 | `skf results dos_lab` | reports of the highest-numbered simulation of a lab (`--list`, `--simulation N`, `--plot`) |
 
 A lab file can be given as a path or as a name in `configs/`; a generated lab as
 a name in `labs/` or as a path. `skf run` and `skf stop` accept both: for a lab
-file they use `labs/<lab.name>`. An existing generated lab is resolved first;
-passing its YAML path explicitly also checks whether that YAML is newer than
-`lab.conf` and prints a regeneration warning. This check does not compare the
-contents of imported node files. The root `generate_lab.py` and `simulate.sh` remain available.
+file they use `labs/<lab.name>`, and a lab file wins over a generated lab of the
+same name. `skf run` generates the lab when it does not exist yet, and generates
+it again when the lab file, or a node's `files` folder, changed after it, unless
+the lab is running (stop it first). `skf stop` never regenerates. The root `generate_lab.py` and `simulate.sh` remain available.
 Other direct commands now live in `scripts/`, for example
 `python3 scripts/show_connection_results.py <csv>`, and share the same package.
 
@@ -241,6 +244,7 @@ custom paths are not covered by the repository's default cleanup commands.
 | --- | --- |
 | [Example configurations](configs/README.md) | Available topologies, their output names, and sample limitations |
 | [Configuration reference](docs/configuration.md) | YAML syntax, OSPF/RIP/BGP sections, derived values, validation rules, and Wireshark |
+| [Graphical editor](docs/editor.md) | `skf ui`: drawing labs, saving them in `configs/`, generating them |
 | [Running experiments](docs/running-experiments.md) | Simulator options, manual tests, lifecycle, and service settings |
 | [Results and metrics](docs/results.md) | Output files, CSV columns, reports, and interpretation |
 | [Troubleshooting](docs/troubleshooting.md) | Setup failures, routing, missing services, and unexpected results |

@@ -6,7 +6,9 @@ The Parser receives the token tree built by the Lexer and works in two phases.
 1. Syntax and structure, driven by the dictionary: each key must be allowed
    in the section where it appears, required keys must be present, lists,
    mappings and sections must have the right shape and every value must have
-   the right type.
+   the right type. Node keys may belong to some node types only (``only`` in
+   the dictionary: routing for routers, ports for switches), and an interface
+   is cabled to a network or to a switch.
 
 2. Semantics: the lab is turned into a model (``Lab``, ``Node``,
    ``Interface``) and checked against the semantic rules listed in
@@ -28,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from skf.generator.issues import ConfigPath, IssueReport, Position
-from skf.generator.lexer import Mapping, Node as Token, Scalar, Sequence, describe, tokenize
+from skf.generator.lexer import Lexer, Mapping, Node as Token, Scalar, Sequence, describe, tokenize
 from skf.generator.loader import Dictionary, Key, Section, default_dictionary
 
 IPv4Interface = ipaddress.IPv4Interface
@@ -44,11 +46,17 @@ IPv4Network = ipaddress.IPv4Network
 @dataclass
 class Interface:
     index: int
-    network: str
+    network: str  # the IP network: a LAN, a direct link, or the network of a switch
     ip: IPv4Interface | None
     auto: bool = False  # ip: auto, assigned by the Parser from the network's subnet
     routing: list[str] = field(default_factory=list)  # protocols running on this interface
     area: int | str | None = None  # OSPF area, when OSPF runs here
+    switch: str | None = None  # the switch the interface is cabled to
+    domain: str = ""  # Katharà collision domain (the cable): the network itself, or a switch port's cable
+
+    def __post_init__(self) -> None:
+        if not self.domain:
+            self.domain = self.network
 
     @property
     def name(self) -> str:
@@ -56,6 +64,17 @@ class Interface:
 
     def runs(self, protocol: str) -> bool:
         return self.ip is not None and protocol in self.routing
+
+
+@dataclass
+class SwitchPort:
+    index: int
+    connect: str  # node at the other end of the cable
+    domain: str = ""  # Katharà collision domain of the cable, set when the cables are paired
+
+    @property
+    def name(self) -> str:
+        return f"eth{self.index}"
 
 
 @dataclass
@@ -80,6 +99,8 @@ class Node:
     type: str
     image: str
     interfaces: list[Interface]
+    ports: list[SwitchPort] = field(default_factory=list)  # switches only
+    stp: bool = True  # switches only: spanning tree
     gateway: IPv4Address | None = None
     gateway_derived: bool = False
     routes: list[Route] = field(default_factory=list)
@@ -107,6 +128,10 @@ class Node:
         return self.type == "router"
 
     @property
+    def is_switch(self) -> bool:
+        return self.type == "switch"
+
+    @property
     def runs_frr(self) -> bool:
         return self.is_router and bool(self.routing or self.frr_config)
 
@@ -126,12 +151,20 @@ class Lab:
     point_to_point: IPv4Network | None = None  # addressing.point_to_point
 
     def networks(self) -> dict[str, list[tuple[Node, Interface]]]:
-        """Collision domains in order of appearance, with the interfaces attached to each."""
+        """IP networks in order of appearance, with the interfaces attached to each.
+
+        A LAN or a direct link is one collision domain; the network of a switch
+        (or of connected switches) spans the cables of all its ports.
+        """
         result: dict[str, list[tuple[Node, Interface]]] = {}
         for node in self.nodes.values():
             for interface in node.interfaces:
                 result.setdefault(interface.network, []).append((node, interface))
         return result
+
+    def switch_networks(self) -> set[str]:
+        """Networks made by switches (named after a switch)."""
+        return {interface.network for node in self.nodes.values() for interface in node.interfaces if interface.switch}
 
 
 def area_number(area: int | str) -> int:
@@ -144,6 +177,14 @@ def area_number(area: int | str) -> int:
 # ---------------------------------------------------------------------------
 
 
+_NODE_TYPE_PLURALS = {"host": "hosts", "router": "routers", "switch": "switches"}
+
+
+def _node_types_phrase(types: tuple[str, ...]) -> str:
+    """("host", "router") -> "hosts and routers"."""
+    return " and ".join(_NODE_TYPE_PLURALS.get(item, f"{item}s") for item in types)
+
+
 class Parser:
     def __init__(self, dictionary: Dictionary, report: IssueReport, source: Path) -> None:
         self.dictionary = dictionary
@@ -152,12 +193,19 @@ class Parser:
         self.value_positions: dict[ConfigPath, Position] = {}
         self.key_positions: dict[ConfigPath, Position] = {}
         self._subnets: dict[str, IPv4Network] = {}  # network name -> subnet, filled by _check_addresses
+        self._switch_network: dict[str, str] = {}  # switch -> name of its network, filled by _merge_switch_networks
 
     def parse(self, root: Token) -> Lab | None:
         values = self._section(self.dictionary.root, root, ())
         if not self.report.valid or values is None:
             return None
+        self._merge_switch_networks(values)
+        if not self.report.valid:
+            return None
         lab = self._build(values)
+        self._cable_switches(lab)
+        if not self.report.valid:
+            return None
         self._analyse(lab, values)
         return lab
 
@@ -194,6 +242,12 @@ class Parser:
             self._error(f"expected {section.description} (a mapping), got {self._shape_name(token)}", path)
             return None
 
+        # Node keys may belong to some node types only ("only" in the dictionary).
+        node_type = self._declared_node_type(token) if section.name == "node" else None
+
+        def applies(key: Key) -> bool:
+            return not key.only or (node_type is not None and key.allowed_for(node_type))
+
         values: dict[str, Any] = {}
         for word, entry in token.entries.items():
             child = path + (word,)
@@ -207,6 +261,9 @@ class Parser:
                     at_key=True,
                 )
                 continue
+            if node_type is not None and not key.allowed_for(node_type):
+                self._error(f"'{word}' is only for {_node_types_phrase(key.only)} ('{path[-1]}' is a {node_type})", child, at_key=True)
+                continue
             value = self._value(key, entry.value, child)
             if value is not None:
                 values[word] = value
@@ -214,16 +271,40 @@ class Parser:
         for name, key in section.keys.items():
             if name in token.entries:
                 continue
-            if key.required:
-                misspelled = any(
-                    isinstance(rejected, str) and difflib.get_close_matches(rejected, [name], cutoff=0.6)
-                    for rejected in token.rejected
-                )
-                if not misspelled:  # already reported by the Lexer as an unknown key
+            if key.required and applies(key):
+                if not self._misspelled(token, name):  # already reported by the Lexer as an unknown key
                     self._error(f"missing required key '{name}' in {section.description}", path)
-            elif key.default is not None:
+            elif key.default is not None and applies(key):
                 values[name] = key.default
+
+        if section.name == "interface":
+            self._check_interface_link(token, path)
         return values
+
+    @staticmethod
+    def _misspelled(token: Mapping, name: str) -> bool:
+        return any(
+            isinstance(rejected, str) and difflib.get_close_matches(rejected, [name], cutoff=0.6)
+            for rejected in token.rejected
+        )
+
+    def _declared_node_type(self, token: Mapping) -> str | None:
+        """The type a node declares (the default when it declares none); None if it is not a known type."""
+        entry = token.entries.get("type")
+        if entry is None:
+            return self.dictionary.sections["node"].keys["type"].default
+        value = entry.value.value if isinstance(entry.value, Scalar) else None
+        known = self.dictionary.types["node_type"].enum or ()
+        return value if value in known else None  # an unknown type is reported on its own
+
+    def _check_interface_link(self, token: Mapping, path: ConfigPath) -> None:
+        """An interface is cabled to exactly one thing: a network or a switch."""
+        has_network, has_switch = "network" in token.entries, "switch" in token.entries
+        if has_network and has_switch:
+            self._error("an interface connects to a network or to a switch, not both", path + ("switch",), at_key=True)
+        elif not has_network and not has_switch:
+            if not (self._misspelled(token, "network") or self._misspelled(token, "switch")):
+                self._error("an interface needs 'network' (a LAN or a direct link) or 'switch'", path)
 
     def _value(self, key: Key, token: Token, path: ConfigPath) -> Any:
         self.value_positions[path] = token.position
@@ -290,17 +371,22 @@ class Parser:
             interfaces = [
                 Interface(
                     index=index,
-                    network=item["network"],
+                    # A switch makes one network, named after it (or after the first
+                    # switch of a group of connected switches).
+                    network=item["network"] if "network" in item else self._switch_network.get(item["switch"], item["switch"]),
                     ip=IPv4Interface(item["ip"]) if item.get("ip") not in (None, "auto") else None,
                     auto=item.get("ip") == "auto",
+                    switch=item.get("switch"),
                 )
-                for index, item in enumerate(raw["interfaces"])
+                for index, item in enumerate(raw.get("interfaces", []))
             ]
             nodes[name] = Node(
                 name=name,
                 type=node_type,
                 image=raw.get("image", images[node_type]),
                 interfaces=interfaces,
+                ports=[SwitchPort(index, item["connect"]) for index, item in enumerate(raw.get("ports", []))],
+                stp=bool(raw.get("stp", True)),
                 gateway=IPv4Address(raw["gateway"]) if "gateway" in raw else None,
                 routes=[Route(IPv4Network(item["to"]), IPv4Address(item["via"])) for item in raw.get("routes", [])],
                 files=(self.source.parent / raw["files"]) if "files" in raw else None,
@@ -338,13 +424,203 @@ class Parser:
         )
 
     # =========================================================================
+    # Switches: one network per group of connected switches, one cable per port
+    # =========================================================================
+
+    def _merge_switch_networks(self, values: dict[str, Any]) -> None:
+        """Name the network of each group of connected switches and rewrite references to it.
+
+        A switch makes one network, named after it. Switches cabled to each other
+        make a single network, named after the first of them in the file; any of
+        their names refers to it, in addressing.subnets and in the routing sections.
+        """
+        nodes = values["nodes"]
+        switches = [name for name, raw in nodes.items() if raw.get("type") == "switch"]
+        if not switches:
+            return
+        order = {name: index for index, name in enumerate(switches)}
+        parent = {name: name for name in switches}
+
+        def root(name: str) -> str:
+            while parent[name] != name:
+                parent[name] = parent[parent[name]]
+                name = parent[name]
+            return name
+
+        for name in switches:
+            for port in nodes[name].get("ports", []):
+                other = port.get("connect")
+                if other in parent and other != name:
+                    first, second = sorted((root(name), root(other)), key=order.__getitem__)
+                    parent[second] = first
+        self._switch_network = {name: root(name) for name in switches}
+        network_of = self._switch_network
+
+        # A LAN may not take a switch's name: that name is the switch's network.
+        for name, raw in nodes.items():
+            for index, interface in enumerate(raw.get("interfaces", [])):
+                network = interface.get("network")
+                if network in network_of:
+                    self._error(
+                        f"'{network}' is a switch: cable the interface to it with 'switch: {network}'",
+                        ("nodes", name, "interfaces", index, "network"),
+                    )
+
+        subnets = values.get("addressing", {}).get("subnets")
+        if subnets:
+            merged: dict[str, Any] = {}
+            declared_by: dict[str, str] = {}
+            for name, subnet in subnets.items():
+                network = network_of.get(name, name)
+                if network in merged:
+                    self._error(
+                        f"'{name}' and '{declared_by[network]}' are connected switches, one network: declare its subnet once",
+                        ("addressing", "subnets", name),
+                        at_key=True,
+                    )
+                    continue
+                merged[network] = subnet
+                declared_by[network] = name
+            values["addressing"]["subnets"] = merged
+
+        for index, name in enumerate(values.get("capture", {}).get("networks", [])):
+            if name in network_of:
+                self._error(
+                    f"capturing the network of switch '{name}' is not supported yet: capture a LAN or a direct link",
+                    ("capture", "networks", index),
+                )
+
+        def rewrite(names: list[Any]) -> None:
+            for position, name in enumerate(names):
+                if name in network_of:
+                    names[position] = network_of[name]
+
+        for raw in nodes.values():
+            for area in (raw.get("ospf") or {}).get("areas", []):
+                rewrite(area.get("networks", []))
+            rewrite((raw.get("rip") or {}).get("networks", []))
+            rewrite((raw.get("bgp") or {}).get("networks", []))
+
+    def _cable_switches(self, lab: Lab) -> None:
+        """Pair every switch port with the interface (or the other switch's port) at the other end.
+
+        When a node has several cables to the same switch, the first port that
+        connects it pairs with its first interface on that switch, and so on. Each
+        cable becomes a collision domain named <switch>_eth<port>.
+        """
+        switches = [node for node in lab.nodes.values() if node.is_switch]
+        names = list(lab.nodes)
+
+        for switch in switches:
+            for port in switch.ports:
+                path = ("nodes", switch.name, "ports", port.index, "connect")
+                if port.connect == switch.name:
+                    self._error(f"port {port.name} of '{switch.name}' is cabled to the switch itself", path)
+                elif port.connect not in lab.nodes:
+                    close = difflib.get_close_matches(port.connect, names, n=1, cutoff=0.6)
+                    self._error(f"node '{port.connect}' does not exist" + (f": did you mean '{close[0]}'?" if close else ""), path)
+
+        for node in lab.nodes.values():
+            for interface in node.interfaces:
+                if interface.switch is None:
+                    continue
+                path = ("nodes", node.name, "interfaces", interface.index, "switch")
+                target = lab.nodes.get(interface.switch)
+                if target is None:
+                    close = difflib.get_close_matches(interface.switch, [s.name for s in switches], n=1, cutoff=0.6)
+                    self._error(f"switch '{interface.switch}' does not exist" + (f": did you mean '{close[0]}'?" if close else ""), path)
+                elif not target.is_switch:
+                    self._error(
+                        f"'{interface.switch}' is a {target.type}, not a switch: cable the two with 'network:' (a direct link or a LAN)",
+                        path,
+                    )
+        if not self.report.valid or not switches:
+            return
+
+        order = {node.name: index for index, node in enumerate(lab.nodes.values())}
+        for switch in switches:
+            by_peer: dict[str, list[SwitchPort]] = {}
+            for port in switch.ports:
+                by_peer.setdefault(port.connect, []).append(port)
+            for peer_name, ports in by_peer.items():
+                peer = lab.nodes[peer_name]
+                path = ("nodes", switch.name, "ports", ports[0].index, "connect")
+                if peer.is_switch:
+                    if order[peer_name] < order[switch.name]:
+                        continue  # paired from the peer's side
+                    back = [port for port in peer.ports if port.connect == switch.name]
+                    if len(back) != len(ports):
+                        self._error(
+                            f"'{switch.name}' has {len(ports)} port(s) cabled to '{peer_name}', "
+                            f"but '{peer_name}' has {len(back)} cabled to '{switch.name}'",
+                            path,
+                        )
+                        continue
+                    for own, other in zip(ports, back):
+                        own.domain = other.domain = f"{switch.name}_{own.name}"
+                else:
+                    interfaces = [interface for interface in peer.interfaces if interface.switch == switch.name]
+                    if len(interfaces) != len(ports):
+                        self._error(
+                            f"'{switch.name}' has {len(ports)} port(s) cabled to '{peer_name}', "
+                            f"but '{peer_name}' has {len(interfaces)} interface(s) on '{switch.name}'",
+                            path,
+                        )
+                        continue
+                    for port, interface in zip(ports, interfaces):
+                        port.domain = interface.domain = f"{switch.name}_{port.name}"
+
+        # An interface on a switch that has no port for its node.
+        for node in lab.nodes.values():
+            for interface in node.interfaces:
+                if interface.switch and not any(port.connect == node.name for port in lab.nodes[interface.switch].ports):
+                    self._error(
+                        f"'{node.name}' is cabled to '{interface.switch}', but no port of '{interface.switch}' connects it: "
+                        f"add {{connect: {node.name}}} to its ports",
+                        ("nodes", node.name, "interfaces", interface.index, "switch"),
+                    )
+                    break
+
+        # The cables' collision domains must not take the name of a network of the file.
+        networks = {interface.network: (node.name, interface.index)
+                    for node in lab.nodes.values() for interface in node.interfaces if interface.switch is None}
+        for switch in switches:
+            for port in switch.ports:
+                if port.domain in networks:
+                    owner, index = networks[port.domain]
+                    self._error(
+                        f"network '{port.domain}' has the name SK-F gives the cable on port {port.name} of '{switch.name}': rename the network",
+                        ("nodes", owner, "interfaces", index, "network"),
+                    )
+
+        self._check_switch_loops(lab, switches)
+
+    def _check_switch_loops(self, lab: Lab, switches: list[Node]) -> None:
+        """Switches cabled in a loop need spanning tree on every one of them, or frames circle forever."""
+        groups: dict[str, list[Node]] = {}
+        for switch in switches:
+            groups.setdefault(self._switch_network[switch.name], []).append(switch)
+        for members in groups.values():
+            names = {switch.name for switch in members}
+            cables = sum(1 for switch in members for port in switch.ports if port.connect in names) // 2
+            if cables < len(members):
+                continue  # a tree: no loop
+            without = [switch.name for switch in members if not switch.stp]
+            if without:
+                self._warning(
+                    f"switches {', '.join(sorted(names))} are cabled in a loop and {', '.join(without)} "
+                    "run(s) without spanning tree: broadcast frames will circle forever (broadcast storm)",
+                    ("nodes", without[0], "stp"),
+                    at_key=True,
+                )
+
+    # =========================================================================
     # Phase 2: semantic rules and derivations
     # =========================================================================
 
     def _analyse(self, lab: Lab, values: dict[str, Any]) -> None:
-        raw_nodes = values["nodes"]
         self._assign_addresses(lab)  # ip: auto, before anything that reads addresses
-        self._check_router_only_keys(lab, raw_nodes)  # routing sections on hosts
+        self._check_hosts_addressed(lab)  # hosts with no address at all
         self._resolve_protocols(lab)  # networks of ospf/rip, area 0 type, frr_config
         self._check_addresses(lab)  # duplicates, network/broadcast, subnets, overlaps
         self._check_capture(lab)
@@ -355,17 +631,6 @@ class Parser:
         self._check_ospf(lab)  # areas per network, area types, area 0, router IDs
         self._resolve_bgp(lab)  # neighbors, sessions, networks, loopbacks, full mesh
         self._resolve_redistribution(lab)  # OSPF/RIP mutual redistribution
-
-    # -- routing sections on hosts ---------------------------------------------
-
-    def _check_router_only_keys(self, lab: Lab, raw_nodes: dict[str, Any]) -> None:
-        node_keys = [key.name for key in self.dictionary.sections["node"].keys.values() if key.router_only]
-        for name, node in lab.nodes.items():
-            if node.is_router:
-                continue
-            for key in node_keys:
-                if key in raw_nodes[name]:
-                    self._error(f"'{key}' is only for routers ('{name}' is a host)", ("nodes", name, key), at_key=True)
 
     # -- networks of the ospf and rip sections ---------------------------------
 
@@ -502,6 +767,17 @@ class Parser:
                 host_addresses = rest[: len(hosts)]
             for (_, interface), address in zip(routers + hosts, router_addresses + host_addresses):
                 interface.ip = IPv4Interface(f"{address}/{subnet.prefixlen}")
+
+    def _check_hosts_addressed(self, lab: Lab) -> None:
+        """A host whose interfaces all lack an address is cabled but cannot talk over IP."""
+        for node in lab.nodes.values():
+            if node.type == "host" and node.interfaces and all(interface.ip is None for interface in node.interfaces):
+                self._warning(
+                    "host with no IP address on any interface: it cannot communicate over IP "
+                    "(write 'ip' on an interface, or 'ip: auto' with a subnet)",
+                    ("nodes", node.name),
+                    at_key=True,
+                )
 
     # -- addresses and subnets -------------------------------------------------
 
@@ -974,4 +1250,20 @@ def read_lab(path: Path, dictionary: Dictionary | None = None) -> tuple[Lab | No
     lab = None
     if tokens is not None:
         lab = Parser(dictionary, report, path).parse(tokens)
+    return (lab if report.valid else None), report
+
+
+def read_lab_text(text: str, source: Path, dictionary: Dictionary | None = None) -> tuple[Lab | None, IssueReport]:
+    """Like read_lab, for YAML text that is not (yet) a file.
+
+    ``source`` is where the file is, or would be: ``files`` folders are resolved
+    against its parent and messages name it. The text goes through the same
+    Lexer and Parser as a file, so the two entry points cannot diverge.
+    """
+    dictionary = dictionary or default_dictionary()
+    report = IssueReport(source=source)
+    tokens = Lexer(dictionary, report).tokenize_text(text)
+    lab = None
+    if tokens is not None:
+        lab = Parser(dictionary, report, source).parse(tokens)
     return (lab if report.valid else None), report

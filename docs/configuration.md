@@ -36,12 +36,15 @@ current working directory for both interfaces.
 | `--zombies-node NODE` | Node receiving `zombies.txt`; otherwise first node with role `attacker`, then first name containing `attacker` |
 | `--zombies-ips LIST` | Zombie addresses, separated by commas or spaces |
 
-The generator writes `.<lab.name>.new` beside the destination, then renames the
-existing lab to `.<lab.name>.old` and moves the new folder into place. Failures
-while writing the new files leave the existing lab intact, but the final rename
-sequence has no automatic rollback. If that step fails, inspect and preserve
-the `.old` folder before retrying: the next invocation removes leftover staging
-and backup folders. Avoid concurrent generation of the same lab.
+The generator writes the new lab into a hidden folder beside the destination
+(`.<lab.name>.<random>.new`) and swaps it in only when it is complete. The
+existing lab is first moved aside to `.<lab.name>.<random>.old`; if moving the
+new one into place fails, the old one is put back. It is deleted only after the
+swap succeeds. A failure at any step leaves either the old lab or the new one,
+never a mix. Generations of the same lab, from `skf generate` or from
+`skf ui`, wait for each other through a lock file, `labs/.<lab.name>.lock`. A
+process killed during a generation can leave a hidden `.new` or `.old` folder
+in `labs/`; it is never used and can be deleted.
 
 Replacing a lab removes its `shared/` files. The default experiment results
 live outside the lab folder. Stop a running lab before regenerating it.
@@ -93,7 +96,7 @@ together. Interface order gives `eth0`, `eth1`, and so on.
 | `asn` | integer 1–4294967295 | `65001` |
 | `area` | integer or dotted notation | `0`, `10`, `0.0.0.10` |
 | `area_type` | `normal`, `stub`, `totally_stub`, `nssa` | `stub` |
-| `node_type` | `host` or `router` | `router` |
+| `node_type` | `host`, `router` or `switch` | `router` |
 | `path` | path relative to the YAML file | `server/` |
 | `text` | string; quote numbers | `"2.0"` |
 | `bool` | `true` or `false` | `true` |
@@ -209,14 +212,16 @@ rewrite the YAML.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `type` | `host` \| `router` | `host` | `router` enables IP forwarding and FRR |
-| `interfaces` | list of interfaces | required | at least one |
-| `image` | `text` | `kathara/base` for hosts, `kathara/frr` for routers | Docker image |
-| `gateway` | `ip` | derived when the LAN has a single router | default route |
-| `routes` | list of `{to: subnet, via: ip}` | none | static routes |
+| `type` | `host` \| `router` \| `switch` | `host` | `router` enables IP forwarding and FRR; `switch` makes a switch with spanning tree |
+| `interfaces` | list of interfaces | required | hosts and routers: at least one |
+| `ports` | list of ports | required | switches only, see [Switches](#switches) |
+| `stp` | `bool` | `true` | switches only: spanning tree (802.1D) |
+| `image` | `text` | `kathara/base` for hosts and switches, `kathara/frr` for routers | Docker image |
+| `gateway` | `ip` | derived when the LAN has a single router | hosts and routers: default route |
+| `routes` | list of `{to: subnet, via: ip}` | none | hosts and routers: static routes |
 | `files` | `path` | none | folder copied into the root of the container |
 | `startup` | list of `text` | none | commands run at startup, after the network |
-| `roles` | list of `name` | none | roles for the measurement tools, written to `roles.conf`: `server`, `proxy`, `attacker`, `zombie`, `client` |
+| `roles` | list of `name` | none | hosts and routers: roles for the measurement tools, written to `roles.conf`: `server`, `proxy`, `attacker`, `zombie`, `client` |
 | `kathara` | section | none | native machine options, below |
 | `ospf` | section | none | routers only, see [OSPF](#ospf) |
 | `rip` | section | none | routers only, see [RIP](#rip) |
@@ -249,7 +254,8 @@ long-running commands with `&` so startup can finish.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `network` | `name` | required | collision domain |
+| `network` | `name` | `network` or `switch` | collision domain: a LAN or a direct link |
+| `switch` | `name` | `network` or `switch` | switch the interface is cabled to |
 | `ip` | `cidr` or `auto` | none | address and prefix, or `auto` to take one from the network's subnet (see `addressing`); without `ip` the interface is connected but not configured |
 
 `interfaces` is always a list, even with a single interface: the position in the
@@ -271,6 +277,71 @@ pc_a:
 In the compact form `[ ... ]` is the list and `{ ... }` one interface; in the
 extended form each `-` starts an interface. A single interface written without
 the list (`interfaces: {network: lan_a, ...}`) is an error: one form per concept.
+
+## Switches
+
+A switch is a node with `type: switch`: in the lab it becomes a machine whose
+ports form a Linux bridge, like a real switch. Spanning tree (802.1D) is on
+unless `stp: false`. Each port is a cable to one node, written on the switch
+side; a node cabled to the switch says `switch:` on its interface, plus its
+address. A switch has no address of its own.
+
+| Port key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `connect` | `name` | required | node at the other end of the cable: host, router or switch |
+
+```yaml
+lab:
+  name: switch_example
+
+addressing:
+  subnets:
+    sw1: 10.0.1.0/24                               # the network of sw1
+
+nodes:
+  sw1:
+    type: switch                                   # stp: true
+    ports:
+      - {connect: pc1}                             # eth0
+      - {connect: pc2}                             # eth1
+      - {connect: r1}                              # eth2
+  pc1:
+    interfaces:
+      - {switch: sw1, ip: auto}                    # 10.0.1.10/24, gateway 10.0.1.1
+  pc2:
+    interfaces:
+      - {switch: sw1, ip: auto}                    # 10.0.1.11/24
+  r1:
+    type: router
+    interfaces:
+      - {switch: sw1, ip: auto}                    # 10.0.1.1/24
+      - {network: lan_b, ip: 10.0.2.1/24}
+```
+
+**The network of a switch** is named after the switch: its subnet goes under
+`addressing.subnets.<switch>`, and OSPF, RIP and BGP list it by that name
+(`networks: [sw1]`). `ip: auto` and the derived gateway work as on a LAN.
+Switches cabled to each other make a single network, which any of their names
+refers to; declare its subnet once, under one of them.
+
+**Cables.** When a node has several cables to the same switch, the first port
+that connects it pairs with its first interface on that switch, and so on; two
+switches pair their ports the same way. Each cable becomes a Katharà collision
+domain named `<switch>_eth<port>` (for a cable between two switches, after the
+first switch in the file). A network of the file may not take one of these
+names, nor a switch's name.
+
+**Spanning tree.** At startup the ports of a switch stay blocked while spanning
+tree listens and learns, about 30 seconds, as on a real switch; with cables in
+a loop, it then blocks one of them. `skf run` (and `skf run --mode ...`)
+waits until no port is still converging before returning or measuring. Routing
+protocols start talking only once the switch forwards: OSPF adjacencies on a
+switch's network form some seconds later. A loop of switches where some run
+without spanning tree is reported as a warning: frames circle forever (a
+broadcast storm), which an experiment may want.
+
+Capturing the network of a switch with Wireshark is not supported yet. VLANs
+are not available yet: every port of a switch is on its one network.
 
 ## Routing
 
@@ -442,7 +513,7 @@ error can reveal further issues. Errors block generation; warnings do not.
 | 15 | Static route with `via` outside every local subnet | error |
 | 16 | Router with a single interface | warning |
 | 17 | Router with no routing section, `frr_config`, `routes` or `gateway`, connected to other routers | warning |
-| 18 | `ospf`, `rip`, `bgp` or `frr_config` on a host | error |
+| 18 | A node key on a node type it does not belong to: `ospf`, `rip`, `bgp` or `frr_config` on a host or switch, `ports` or `stp` on a host or router, `interfaces`, `gateway`, `routes` or `roles` on a switch | error |
 | 19 | Network in `ospf` or `rip` where the router has no interface, or whose interface has no `ip` | error, with suggestion |
 | 20 | Network listed twice, or in two areas of the same router; area listed twice | error |
 | 21 | Area 0 declared `stub`, `totally_stub` or `nssa` | error |
@@ -465,6 +536,14 @@ error can reveal further issues. Errors block generation; warnings do not.
 | 38 | Routers redistributing between OSPF and RIP in the same domains | warning |
 | 39 | `files` folder missing | error |
 | 40 | Network in `capture.networks` that does not exist, or a node named `wireshark` when capturing | error |
+| 41 | Interface with both `network` and `switch`, or with neither | error |
+| 42 | Switch port that connects a node that does not exist, or the switch itself; `switch:` naming a node that does not exist or is not a switch | error, with suggestion |
+| 43 | Cables that do not pair: a switch with more (or fewer) ports to a node than the node has interfaces on it, or than the other switch has ports back; an interface on a switch with no port for its node | error |
+| 44 | A LAN named like a switch, or like the collision domain of a switch cable (`<switch>_eth<n>`) | error |
+| 45 | Subnet declared under two connected switches (one network) | error |
+| 46 | `capture.networks` naming a switch's network | error: not supported yet |
+| 47 | Switches cabled in a loop with spanning tree off on some of them | warning: broadcast storm |
+| 48 | Host with no IP address on any interface | warning: it cannot communicate over IP |
 
 An **OSPF domain** is a set of routers linked by networks where OSPF runs on
 both ends. A domain made of a single area needs no backbone, whatever the area

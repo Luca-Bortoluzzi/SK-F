@@ -13,7 +13,9 @@
 #               map: <type or section>    user-chosen names -> values or sections
 #               section: <section>        a nested section
 #             and optionally: required, default, min (list/map length),
-#             router_only, description.
+#             only, description. "only" (node keys) lists the node types the
+#             key belongs to; on those types "required" applies, on the others
+#             the key is an error.
 #             A key repeated in this file is an error, as in a lab file.
 #   legacy    keys of the previous syntax, with what replaces them.
 #   settings  constants used by the parser and the translator.
@@ -50,8 +52,8 @@ types:
     description: an OSPF area type (normal, stub, totally_stub or nssa)
   node_type:
     kind: string
-    enum: [host, router]
-    description: host or router
+    enum: [host, router, switch]
+    description: host, router or switch
   path:
     kind: relative_path
     description: a path relative to the YAML file, e.g. server/
@@ -138,20 +140,34 @@ sections:
       type:
         type: node_type
         default: host
-        description: "router enables IP forwarding and FRR"
+        description: "router enables IP forwarding and FRR; switch makes a switch with spanning tree"
       interfaces:
         list: interface
         min: 1
         required: true
+        only: [host, router]
         description: "interfaces; the first is eth0, the second eth1, and so on"
+      ports:
+        list: switch_port
+        min: 1
+        required: true
+        only: [switch]
+        description: "ports of the switch, in order: the first is eth0, the second eth1, and so on"
+      stp:
+        type: bool
+        default: true
+        only: [switch]
+        description: "spanning tree (802.1D) on the switch"
       image:
         type: text
         description: "Docker image (default from settings.images)"
       gateway:
         type: ip
+        only: [host, router]
         description: "default route; derived when the LAN has a single router"
       routes:
         list: route
+        only: [host, router]
         description: "static routes"
       files:
         type: path
@@ -161,25 +177,26 @@ sections:
         description: "commands run at startup, after the network is configured"
       roles:
         list: name
+        only: [host, router]
         description: "roles read by the measurement tools, e.g. [server]"
       kathara:
         section: kathara
         description: "native Katharà machine options for lab.conf"
       ospf:
         section: ospf
-        router_only: true
+        only: [router]
         description: "OSPF: router ID and the areas the router belongs to"
       rip:
         section: rip
-        router_only: true
+        only: [router]
         description: "RIP version 2: the networks where it runs"
       bgp:
         section: bgp
-        router_only: true
+        only: [router]
         description: "BGP: AS number, router ID, neighbors and announced networks"
       frr_config:
         type: text
-        router_only: true
+        only: [router]
         description: "hand-written frr.conf that replaces the generated one"
 
   interface:
@@ -187,11 +204,21 @@ sections:
     keys:
       network:
         type: name
-        required: true
-        description: "collision domain the interface is connected to"
+        description: "collision domain (LAN or direct link) the interface is connected to; or use switch"
+      switch:
+        type: name
+        description: "switch the interface is cabled to"
       ip:
         type: interface_ip
         description: "address and prefix, or auto to take one from the network's subnet; without ip the interface is connected but not configured"
+
+  switch_port:
+    description: a switch port
+    keys:
+      connect:
+        type: name
+        required: true
+        description: "node at the other end of the cable: host, router or switch"
 
   ospf:
     description: the ospf section
@@ -329,6 +356,7 @@ settings:
   images:
     host: kathara/base
     router: kathara/frr
+    switch: kathara/base
   capture:
     node: wireshark
     image: lscr.io/linuxserver/wireshark

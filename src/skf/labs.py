@@ -52,9 +52,13 @@ def list_labs() -> list[Path]:
 
 
 def lab_hash(lab_dir: Path) -> str:
-    """The identifier Katharà gives a lab: URL-safe base64 of the MD5 of its real path, without padding."""
-    digest = hashlib.md5(str(Path(lab_dir).resolve()).encode()).digest()
-    return base64.urlsafe_b64encode(digest).decode().rstrip("=")
+    """The identifier Katharà gives a lab (the ``lab_hash`` label of its containers).
+
+    URL-safe base64 of the MD5 of the lab's real path, keeping letters and digits
+    only: Katharà drops the padding and also the ``-`` and ``_`` of the encoding.
+    """
+    digest = hashlib.md5(str(Path(lab_dir).resolve()).encode("utf-8", errors="ignore")).digest()
+    return re.sub(r"[^0-9A-Za-z]+", "", base64.urlsafe_b64encode(digest).decode())
 
 
 @dataclass

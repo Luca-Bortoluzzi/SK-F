@@ -25,7 +25,7 @@ from skf.generator.lexer import resolve_config_path
 from skf.generator.loader import default_dictionary
 from skf.generator.parser import read_lab as read_config
 from skf import results
-from skf.containers import is_running
+from skf.containers import is_running, wait_for_spanning_tree
 from skf.labs import LabError, find_lab
 
 EXPERIMENT_MODES = ("full", "baseline", "attack", "dos")
@@ -44,41 +44,69 @@ def cmd_generate(args: argparse.Namespace) -> int:
     return gen_lab.run(args)
 
 
-def lab_from_argument(argument: str, generate_missing: bool) -> Path | None:
-    """A generated lab from a lab name or path, or from a lab file (config name or YAML path).
+def _sources_mtime(config_path: Path, lab) -> float:
+    """When the lab's sources last changed: its YAML file and the nodes' files folders."""
+    newest = config_path.stat().st_mtime
+    for node in lab.nodes.values():
+        if node.files is not None and node.files.is_dir():
+            for path in node.files.rglob("*"):
+                try:
+                    newest = max(newest, path.stat().st_mtime)
+                except OSError:
+                    continue
+    return newest
 
-    For a lab file, the lab is labs/<lab.name>; with ``generate_missing`` it is
-    generated when it does not exist yet. Prints why and returns None on failure.
+
+def lab_from_argument(argument: str, generate_missing: bool) -> Path | None:
+    """A generated lab from a lab file (config name or YAML path), or from a generated lab's name or path.
+
+    A lab file wins over a generated lab of the same name: the lab is
+    labs/<lab.name>. With ``generate_missing`` (skf run) the lab is generated
+    when it does not exist yet, and generated again when the lab file, or a
+    node's files folder, changed after it, unless it is running. Prints why and
+    returns None on failure.
     """
+    given = Path(argument)
+    if not (given.is_dir() and (given / "lab.conf").is_file()):  # a generated lab's folder is used as it is
+        try:
+            config_path = resolve_config_path(argument, CONFIGS_DIR)
+        except FileNotFoundError:
+            config_path = None
+        if config_path is not None and config_path.is_file():
+            return _lab_from_config(config_path, generate_missing)
     try:
         return find_lab(argument)
     except LabError:
-        pass
-    try:
-        config_path = resolve_config_path(argument, CONFIGS_DIR)
-    except FileNotFoundError:
-        config_path = None
-    if config_path is None or not config_path.is_file():
         print(f"[ERROR] '{argument}' is neither a generated lab (in {LABS_DIR}) nor a lab file (in {CONFIGS_DIR})", file=sys.stderr)
         return None
 
+
+def _lab_from_config(config_path: Path, generate_missing: bool) -> Path | None:
     dictionary = default_dictionary()
     lab, report = read_config(config_path, dictionary)
     if lab is None:
         report.print()
         return None
     lab_dir = LABS_DIR / lab.name
+    overwrite = False
     if (lab_dir / "lab.conf").is_file():
-        if config_path.stat().st_mtime > (lab_dir / "lab.conf").stat().st_mtime:
-            print(f"[WARN] {config_path.name} changed after labs/{lab.name} was generated: "
-                  f"regenerate it with: skf generate {config_path} --force")
-        return lab_dir.resolve()
-    if not generate_missing:
+        if _sources_mtime(config_path, lab) <= (lab_dir / "lab.conf").stat().st_mtime:
+            return lab_dir.resolve()
+        if not generate_missing:
+            return lab_dir.resolve()  # skf stop: the running lab is what matters
+        if is_running(lab_dir):
+            print(f"[WARN] {config_path.name} changed after labs/{lab.name} was generated, but the lab is running: "
+                  f"stop it (skf stop {lab.name}) and run it again to use the changes")
+            return lab_dir.resolve()
+        print(f"[INFO] {config_path.name} changed after labs/{lab.name} was generated: generating it again")
+        overwrite = True
+    elif not generate_missing:
         print(f"[ERROR] {config_path.name} has not been generated yet (no {lab_dir})", file=sys.stderr)
         return None
-    print(f"[INFO] Generating labs/{lab.name} from {config_path}")
+    else:
+        print(f"[INFO] Generating labs/{lab.name} from {config_path}")
     try:
-        return gen_lab.write_lab(lab, LABS_DIR, False, list(lab.capture), dictionary).resolve()
+        return gen_lab.write_lab(lab, LABS_DIR, overwrite, list(lab.capture), dictionary).resolve()
     except (OSError, ValueError) as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
         return None
@@ -135,6 +163,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         return status
 
     print(f"[OK] {lab_dir.name} is running ({lab_dir})")
+    # Switches forward nothing until spanning tree has converged (about 30 s).
+    wait_for_spanning_tree(lab_dir)
     networks = capture_networks(lab_dir)
     if networks:
         interfaces = ", ".join(f"eth{index} = {network}" for index, network in enumerate(networks))
@@ -200,6 +230,52 @@ def cmd_results(args: argparse.Namespace) -> int:
     return status
 
 
+def _free_port(port: int, explicit: bool) -> int | None:
+    """``port`` if it can be bound on 127.0.0.1; otherwise, unless it was chosen explicitly, the next free one."""
+    import socket
+
+    for candidate in ([port] if explicit else range(port, port + 20)):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # as uvicorn does
+            try:
+                probe.bind(("127.0.0.1", candidate))
+            except OSError:
+                continue
+            return candidate
+    return None
+
+
+def cmd_ui(args: argparse.Namespace) -> int:
+    try:
+        import uvicorn
+
+        from skf.web.server import STATIC_DIR, create_app
+    except ImportError as exc:
+        print(f"[ERROR] the editor needs extra packages ({exc.name} is missing). Install them with:\n"
+              f"  python3 -m pip install 'fastapi>=0.100' 'uvicorn>=0.23' 'ruamel.yaml>=0.17'\n"
+              f"or, from the repository: python3 -m pip install -e '.[ui]'", file=sys.stderr)
+        return 1
+    port = _free_port(args.port, args.port_given)
+    if port is None:
+        print(f"[ERROR] port {args.port} is busy on 127.0.0.1: choose another one with --port", file=sys.stderr)
+        return 1
+    if port != args.port:
+        print(f"[INFO] port {args.port} is busy, using {port}")
+    if not (STATIC_DIR / "index.html").is_file():
+        print("[WARN] the editor has not been built: run 'npm install && npm run build' in frontend/")
+    hosts = (f"127.0.0.1:{port}", f"localhost:{port}")
+    app = create_app(args.workspace, args.labs_dir, allowed_hosts=hosts)
+    url = f"http://127.0.0.1:{port}/"
+    print(f"SK-F editor: {url}   (workspace {args.workspace}, labs {args.labs_dir}; Ctrl+C to stop)")
+    if args.open:
+        import threading
+        import webbrowser
+
+        threading.Timer(1.0, webbrowser.open, args=(url,)).start()
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="skf",
@@ -241,11 +317,20 @@ def build_parser() -> argparse.ArgumentParser:
     show.add_argument("--list", action="store_true", help="list the lab's simulations")
     show.add_argument("--plot", action="store_true", help="also write the connection plots (needs Matplotlib)")
     show.set_defaults(func=cmd_results)
+
+    ui = sub.add_parser("ui", help="open the graphical editor in the browser (local server on 127.0.0.1)")
+    ui.add_argument("--port", type=int, default=8000, help="port on 127.0.0.1 (default 8000, or the next free one)")
+    ui.add_argument("--open", action="store_true", help="open the browser")
+    ui.add_argument("--workspace", type=Path, default=CONFIGS_DIR, help=f"where projects are saved (default: {CONFIGS_DIR})")
+    ui.add_argument("--labs-dir", type=Path, default=LABS_DIR, help=f"where labs are generated (default: {LABS_DIR})")
+    ui.set_defaults(func=cmd_ui)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
     args = build_parser().parse_args(argv)
+    args.port_given = "--port" in argv or any(arg.startswith("--port=") for arg in argv)
     return args.func(args)
 
 

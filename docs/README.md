@@ -6,6 +6,7 @@
 | --- | --- |
 | [Example configurations](../configs/README.md) | Choose a starting topology |
 | [Configuration reference](configuration.md) | Write and validate a lab in YAML |
+| [Graphical editor](editor.md) | Draw a lab with `skf ui`, save it in `configs/` and generate it |
 | [Running experiments](running-experiments.md) | Start labs, configure measurements and clean up |
 | [Results and metrics](results.md) | Read CSVs, plots and comparisons |
 | [Troubleshooting](troubleshooting.md) | Diagnose setup and runtime problems |

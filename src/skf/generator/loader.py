@@ -60,7 +60,7 @@ SCALAR_KINDS = frozenset({
 })
 
 SHAPES = ("type", "list", "map", "section")
-KEY_ATTRIBUTES = frozenset(SHAPES) | {"required", "default", "min", "router_only", "description"}
+KEY_ATTRIBUTES = frozenset(SHAPES) | {"required", "default", "min", "only", "description"}
 
 
 @dataclass(frozen=True)
@@ -87,7 +87,10 @@ class Key:
     required: bool = False
     default: Any = None
     min_items: int = 0
-    router_only: bool = False
+    only: tuple[str, ...] = ()  # node types the key belongs to (node keys); empty: every type
+
+    def allowed_for(self, node_type: str) -> bool:
+        return not self.only or node_type in self.only
 
 
 @dataclass(frozen=True)
@@ -152,6 +155,9 @@ def _load_key(section: str, name: str, raw: Any) -> Key:
     shapes = [shape for shape in SHAPES if shape in raw]
     _require(len(shapes) == 1, f"{where} needs exactly one of: {', '.join(SHAPES)}")
     shape = shapes[0]
+    only = raw.get("only", [])
+    _require(isinstance(only, list) and all(isinstance(item, str) for item in only), f"{where}: only must be a list of node types")
+    _require(not only or section == "node", f"{where}: only is for node keys")
     return Key(
         name=name,
         shape=shape,
@@ -160,7 +166,7 @@ def _load_key(section: str, name: str, raw: Any) -> Key:
         required=bool(raw.get("required", False)),
         default=raw.get("default"),
         min_items=int(raw.get("min", 0)),
-        router_only=bool(raw.get("router_only", False)),
+        only=tuple(only),
     )
 
 
@@ -181,9 +187,23 @@ def _check_references(types: dict[str, ValueType], sections: dict[str, Section])
                 )
 
 
-def _check_settings(settings: dict[str, Any]) -> None:
+def _node_types(types: dict[str, ValueType]) -> tuple[str, ...]:
+    node_type = types.get("node_type")
+    _require(node_type is not None and node_type.enum is not None, "the 'node_type' type must list the node types (enum)")
+    return node_type.enum
+
+
+def _check_node_types(types: dict[str, ValueType], sections: dict[str, Section]) -> None:
+    known = _node_types(types)
+    for key in sections.get("node", Section("node", "", {})).keys.values():
+        unknown = [item for item in key.only if item not in known]
+        _require(not unknown, f"key 'node.{key.name}': only names unknown node types: {', '.join(unknown)}")
+
+
+def _check_settings(settings: dict[str, Any], node_types: tuple[str, ...]) -> None:
     images = settings.get("images")
-    _require(isinstance(images, dict) and {"host", "router"} <= set(images), "settings.images needs host and router")
+    missing = [item for item in node_types if not isinstance(images, dict) or item not in images]
+    _require(not missing, f"settings.images needs an image for every node type: {', '.join(missing)} missing")
     capture = settings.get("capture")
     _require(isinstance(capture, dict) and {"node", "image", "port"} <= set(capture), "settings.capture is incomplete")
 
@@ -207,7 +227,8 @@ def load_dictionary(path: Path = DICTIONARY_PATH) -> Dictionary:
         sections[name] = Section(name=name, description=str(value.get("description", name)), keys=keys)
 
     _check_references(types, sections)
-    _check_settings(raw["settings"])
+    _check_node_types(types, sections)
+    _check_settings(raw["settings"], _node_types(types))
 
     vocabulary = frozenset(key for section in sections.values() for key in section.keys)
     identifier_keys = frozenset(
