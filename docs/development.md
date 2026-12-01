@@ -9,8 +9,8 @@ See the [repository layout](../README.md#repository-layout) for folder responsib
 
 | File or directory | Responsibility |
 | --- | --- |
-| `skf`, `src/skf/cli.py` | Main launcher and command implementation |
-| `pyproject.toml` | Dependencies, `src/` package discovery and the installed `skf` command |
+| `skaf`, `src/skf/cli.py` | Main launcher and command implementation |
+| `pyproject.toml` | Dependencies, `src/` package discovery and the installed `skaf` command |
 | `src/skf/labs.py` | Generated labs, nodes, addresses, roles and Katharà lab hash |
 | `src/skf/containers.py` | Containers of one lab, selected by Katharà labels |
 | `src/skf/results.py` | Lookup of saved simulations |
@@ -19,7 +19,7 @@ See the [repository layout](../README.md#repository-layout) for folder responsib
 | `src/skf/generator/parser.py` | Structure, lab model, semantic rules and derived values |
 | `src/skf/generator/gen_lab.py`, `issues.py` | Lab generation and positioned diagnostics |
 | `src/skf/web/project.py` | Editor documents: conversion to and from YAML (comments kept), automatic layout, diagnostics mapped to elements |
-| `src/skf/web/server.py` | `skf ui` server: JSON API, session token, static page |
+| `src/skf/web/server.py` | `skaf ui` server: JSON API, session token, static page |
 | `frontend/` | Editor page sources (React, TypeScript, React Flow); built into `src/skf/web/static/` |
 | `src/skf/measurements.py` | Concurrent client measurements and CSV/log writing |
 | `src/skf/reports/connections.py`, `server.py` | Connection and service/container reports |
@@ -32,12 +32,12 @@ See the [repository layout](../README.md#repository-layout) for folder responsib
 
 Install the checkout in editable mode with `python3 -m pip install -e .`.
 PyYAML is required; `python3 -m pip install -e '.[plots]'` also installs
-Matplotlib, and `'.[ui]'` FastAPI, Uvicorn and ruamel.yaml for `skf ui`
+Matplotlib, and `'.[ui]'` FastAPI, Uvicorn and ruamel.yaml for `skaf ui`
 (see the [editor guide](editor.md) to rebuild its page). There is no Python dependency lockfile. Other host-side imports use the
 Python standard library. The editable installation retains access to the
 repository's `configs/`, `scripts/` and generated data folders.
 
-Without installation, the `./skf` launcher and wrappers in `scripts/` add `src/`
+Without installation, the `./skaf` launcher and wrappers in `scripts/` add `src/`
 to Python's import path. For module commands, install the package or run from
 the root with `PYTHONPATH=src`, for example:
 
@@ -63,7 +63,7 @@ PYTHONPATH=src python3 -m skf --help
    `read_lab_text` runs steps 1-3 on text in memory (the editor uses it).
 
 All findings go to one `IssueReport` and are printed together, in file order.
-`skf validate` (or `--validate-only` on the direct generator) stops after step 3.
+`skaf validate` (or `--validate-only` on the direct generator) stops after step 3.
 Semantic checks require a valid token structure. The vocabulary lives only in
 `dictionary.yml`: adding a key means adding it there and using it in the Parser
 or the translator (principle: no key without effect).
@@ -126,7 +126,7 @@ The `tests/` suite covers:
 * every validator rule, with one fixture per rule in `tests/rules/`;
 * the generated files of the examples and of `tests/labs/`, compared with
   `tests/golden/`;
-* safe generation (`write_lab`, `read_lab_text`) and the `skf` command;
+* safe generation (`write_lab`, `read_lab_text`) and the `skaf` command;
 * the editor: conversions, lossless opening, the API, locks and links.
 
 After an intended change to the generated files, refresh the goldens with
@@ -146,7 +146,7 @@ Generate into a temporary directory to inspect changes without overwriting labs:
 
 ```bash
 docs_lab_dir=$(mktemp -d /tmp/skf-check.XXXXXX)
-./skf generate dos_lab --output-dir "$docs_lab_dir"
+./skaf generate dos_lab --output-dir "$docs_lab_dir"
 bash simulate.sh "$docs_lab_dir/dos_lab" full --dry-run
 ```
 

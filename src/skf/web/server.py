@@ -1,4 +1,4 @@
-"""The local server behind ``skf ui``: the editor's static files and its JSON API.
+"""The local server behind ``skaf ui``: the editor's static files and its JSON API.
 
     GET  /api/schema                 values the forms offer (node types, area types, ...)
     GET  /api/projects               lab files in the workspace (configs/)
@@ -11,7 +11,7 @@
 Every API call must carry the session token printed into the page, come from
 the page's own origin and name this server in its Host header: listening on
 127.0.0.1 alone does not stop other web pages or DNS rebinding. Saving and
-generating re-validate the very document they write; the SK-F generator is the
+generating re-validate the very document they write; the SKaF generator is the
 only authority on validity.
 
 Saving compares the digest the file was opened with and writes it under one
@@ -50,7 +50,7 @@ def _digest(text: str) -> str:
 
 
 def _derived(lab: Lab, document: dict[str, Any], ids: project.IdMap) -> dict[str, Any]:
-    """Addresses and gateways SK-F computed, keyed by document ids, for the editor to show."""
+    """Addresses and gateways SKaF computed, keyed by document ids, for the editor to show."""
     ports: dict[str, str] = {}
     gateways: dict[str, dict[str, Any]] = {}
     for node in lab.nodes.values():
@@ -135,7 +135,7 @@ def schema() -> dict[str, Any]:
 def create_app(workspace: Path, labs_dir: Path, token: Optional[str] = None, allowed_hosts: tuple[str, ...] = ()) -> FastAPI:
     """The FastAPI application. ``allowed_hosts`` are the host:port values the Host header may carry."""
     token = token or secrets.token_urlsafe(24)
-    app = FastAPI(title="SK-F editor", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="SKaF editor", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.token = token
     workspace = workspace.resolve()
     labs_dir = labs_dir.resolve()
@@ -160,7 +160,7 @@ def create_app(workspace: Path, labs_dir: Path, token: Optional[str] = None, all
 
     @contextlib.contextmanager
     def workspace_lock():
-        """One writer at a time: threads of this server, and other skf ui processes on the same workspace."""
+        """One writer at a time: threads of this server, and other skaf ui processes on the same workspace."""
         with save_lock:
             descriptor = os.open(workspace, os.O_RDONLY)
             try:
@@ -188,7 +188,7 @@ def create_app(workspace: Path, labs_dir: Path, token: Optional[str] = None, all
         ]
         return HTTPException(status_code=422, detail={
             "reason": "not-representable",
-            "message": f"{path.name} cannot be opened in the editor: {reason}. Fix it as text (skf validate {path.stem}).",
+            "message": f"{path.name} cannot be opened in the editor: {reason}. Fix it as text (skaf validate {path.stem}).",
             "issues": issues,
         })
 
@@ -287,7 +287,7 @@ def create_app(workspace: Path, labs_dir: Path, token: Optional[str] = None, all
         except (OSError, ValueError) as exc:
             raise HTTPException(status_code=500, detail=f"generation failed: {exc}") from exc
         return {"lab_dir": str(lab_dir), "lab": lab.name, "revision": result["revision"],
-                "next": [f"skf run {lab.name}", f"skf stop {lab.name}"]}
+                "next": [f"skaf run {lab.name}", f"skaf stop {lab.name}"]}
 
     # -- static files -----------------------------------------------------------
 
@@ -295,7 +295,7 @@ def create_app(workspace: Path, labs_dir: Path, token: Optional[str] = None, all
     def index() -> HTMLResponse:
         page = STATIC_DIR / "index.html"
         if not page.is_file():
-            return HTMLResponse("<h1>SK-F editor</h1><p>The editor has not been built: run <code>npm run build</code> "
+            return HTMLResponse("<h1>SKaF editor</h1><p>The editor has not been built: run <code>npm run build</code> "
                                 "in <code>frontend/</code>.</p>", status_code=503)
         html = page.read_text(encoding="utf-8").replace("__SKF_TOKEN__", token)
         return HTMLResponse(html, headers={"Cache-Control": "no-store"})

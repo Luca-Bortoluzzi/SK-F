@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SK-F command line: skf validate | generate | run | results. See ./skf --help."""
+"""SKaF command line: skaf validate | generate | run | results. See ./skaf --help."""
 
 import sys
 from pathlib import Path

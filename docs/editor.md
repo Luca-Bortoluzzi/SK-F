@@ -1,12 +1,12 @@
-# Graphical editor (`skf ui`)
+# Graphical editor (`skaf ui`)
 
 [Back to README](../README.md) · [Configuration reference](configuration.md)
 
-`skf ui` starts a local web editor. You draw the lab: hosts, routers, switches,
+`skaf ui` starts a local web editor. You draw the lab: hosts, routers, switches,
 LANs and the cables between them. The editor writes the same YAML you would write
-by hand, in `configs/`. Every check comes from the SK-F generator itself, so a
-drawing the editor accepts is a lab that `skf validate` accepts. The labs it
-generates are identical to those from `skf generate`.
+by hand, in `configs/`. Every check comes from the SKaF generator itself, so a
+drawing the editor accepts is a lab that `skaf validate` accepts. The labs it
+generates are identical to those from `skaf generate`.
 
 ## Starting it
 
@@ -18,9 +18,9 @@ python3 -m pip install 'fastapi>=0.100' 'uvicorn>=0.23' 'ruamel.yaml>=0.17'
 ```
 
 ```bash
-skf ui            # http://127.0.0.1:8000/
-skf ui --open     # also opens the browser
-skf ui --port 8100 --workspace configs --labs-dir labs
+skaf ui            # http://127.0.0.1:8000/
+skaf ui --open     # also opens the browser
+skaf ui --port 8100 --workspace configs --labs-dir labs
 ```
 
 The server listens on `127.0.0.1` only. If port 8000 is taken, it tries the
@@ -53,7 +53,7 @@ drawn side by side. A switch shows the subnet of its network, in italics when
 it is declared on another switch of the same group.
 
 Each cable shows the interface and its address near the node. A written address
-is shown upright. An address SK-F assigns (`auto`) is shown in italics, or as
+is shown upright. An address SKaF assigns (`auto`) is shown in italics, or as
 `auto` until the server has computed it. A LAN without a declared subnet shows
 the one implied by its addresses.
 
@@ -90,13 +90,13 @@ download without writing anything.
 ## Saving and generating
 
 **Save** writes one file in the workspace (`configs/` by default):
-`<name>.yml`, the lab exactly as `skf validate` and `skf generate` read it. The
+`<name>.yml`, the lab exactly as `skaf validate` and `skaf generate` read it. The
 drawing itself (positions and view) is not saved.
 
 A lab with errors is not saved. A file that already exists is overwritten only
 after you confirm. If the file changed on disk since you opened it, saving asks
 before replacing those changes. That check and the write happen under one lock,
-so two tabs (or two `skf ui`) saving from the same version cannot both succeed.
+so two tabs (or two `skaf ui`) saving from the same version cannot both succeed.
 The file is written to a temporary file and renamed into place, so it is never
 half written.
 
@@ -133,8 +133,8 @@ shown as an error on every element that has it. While it lasts, the YAML is not
 written, and saving and generating are refused.
 
 **Generate lab** validates again and writes `labs/<lab.name>/`, asking before it
-replaces an existing lab. The editor does not start labs: use `skf run
-<lab>` and `skf stop <lab>`, as the message suggests.
+replaces an existing lab. The editor does not start labs: use `skaf run
+<lab>` and `skaf stop <lab>`, as the message suggests.
 
 An unsaved drawing is kept in the browser as a draft. If the page is closed
 before saving, the editor offers to restore it the next time it opens.
@@ -143,7 +143,7 @@ before saving, the editor offers to restore it the next time it opens.
 
 The server writes files, so it accepts API requests only:
 
-* with the session token, which `skf ui` writes into the page it serves;
+* with the session token, which `skaf ui` writes into the page it serves;
 * with a `Host` header naming this server, against DNS rebinding;
 * from the page's own origin, when the browser sends one;
 * up to 2 MB per request.
@@ -182,12 +182,12 @@ build is committed in `src/skf/web/static/`, so users need no Node.js.
 cd frontend
 npm ci
 npm run build        # type-checks, then writes src/skf/web/static/
-npm run dev          # Vite on :5173, API proxied to skf ui on :8000
+npm run dev          # Vite on :5173, API proxied to skaf ui on :8000
 ```
 
-With `npm run dev`, start `skf ui` too and open
+With `npm run dev`, start `skaf ui` too and open
 `http://localhost:5173/?token=<token>`. Take the token from the
-`skf-token` meta tag of the page `skf ui` serves.
+`skf-token` meta tag of the page `skaf ui` serves.
 
 After changing `frontend/src/`, run `npm run build` and commit the static
 files. CI rebuilds them and fails if they differ.

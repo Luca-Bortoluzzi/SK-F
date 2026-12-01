@@ -24,7 +24,7 @@ def run(*command: str) -> None:
 
 def main() -> int:
     try:
-        python_files = [ROOT / "skf", ROOT / "generate_lab.py"]
+        python_files = [ROOT / "skaf", ROOT / "generate_lab.py"]
         for directory in ("src", "scripts", "configs", "attacks"):
             python_files.extend((ROOT / directory).rglob("*.py"))
         for path in python_files:
@@ -33,7 +33,7 @@ def main() -> int:
             run("bash", "-n", str(path))
         print("[OK] Python and Bash syntax")
 
-        run(sys.executable, str(ROOT / "skf"), "--help")
+        run(sys.executable, str(ROOT / "skaf"), "--help")
         run(sys.executable, str(ROOT / "generate_lab.py"), "--help")
         for name in (
             "generate_lab.py", "run_connection_tests.py", "show_connection_results.py",
@@ -53,7 +53,7 @@ def main() -> int:
                 if lab is None:
                     report.print()
                     raise RuntimeError(f"Invalid example: {config}")
-                run(sys.executable, str(ROOT / "skf"), "generate", str(config), "--output-dir", temporary)
+                run(sys.executable, str(ROOT / "skaf"), "generate", str(config), "--output-dir", temporary)
                 generated = Path(temporary) / lab.name
                 if not (generated / "lab.conf").is_file():
                     raise RuntimeError(f"Missing generated lab: {generated}")

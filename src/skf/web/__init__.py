@@ -1,1 +1,1 @@
-"""SK-F web editor: a local server (``skf ui``) that converts drawn topologies to SK-F YAML."""
+"""SKaF web editor: a local server (``skaf ui``) that converts drawn topologies to SKaF YAML."""

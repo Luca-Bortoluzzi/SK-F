@@ -1,4 +1,4 @@
-"""SK-F runtime: shared functions behind the ``skf`` command (labs, roles, containers, results)."""
+"""SKaF runtime: shared functions behind the ``skaf`` command (labs, roles, containers, results)."""
 
 from pathlib import Path
 

@@ -1,11 +1,11 @@
-"""The ``skf`` command: one entry point for the SK-F workflow.
+"""The ``skaf`` command: one entry point for the SKaF workflow.
 
-    skf validate configs/mitigation.yml      check a lab file
-    skf generate configs/mitigation.yml      write labs/<name>/
-    skf run configs/Test1.yml                start any lab (generated first if needed)
-    skf run mitigation --mode baseline       run an experiment (simulate.sh)
-    skf stop mitigation                      stop a lab
-    skf results mitigation                   reports of the latest simulation
+    skaf validate configs/mitigation.yml      check a lab file
+    skaf generate configs/mitigation.yml      write labs/<name>/
+    skaf run configs/Test1.yml                start any lab (generated first if needed)
+    skaf run mitigation --mode baseline       run an experiment (simulate.sh)
+    skaf stop mitigation                      stop a lab
+    skaf results mitigation                   reports of the latest simulation
 
 Direct tools live in scripts/ and share the same code. The root-level
 generate_lab.py and simulate.sh launchers remain available for compatibility.
@@ -61,7 +61,7 @@ def lab_from_argument(argument: str, generate_missing: bool) -> Path | None:
     """A generated lab from a lab file (config name or YAML path), or from a generated lab's name or path.
 
     A lab file wins over a generated lab of the same name: the lab is
-    labs/<lab.name>. With ``generate_missing`` (skf run) the lab is generated
+    labs/<lab.name>. With ``generate_missing`` (skaf run) the lab is generated
     when it does not exist yet, and generated again when the lab file, or a
     node's files folder, changed after it, unless it is running. Prints why and
     returns None on failure.
@@ -93,10 +93,10 @@ def _lab_from_config(config_path: Path, generate_missing: bool) -> Path | None:
         if _sources_mtime(config_path, lab) <= (lab_dir / "lab.conf").stat().st_mtime:
             return lab_dir.resolve()
         if not generate_missing:
-            return lab_dir.resolve()  # skf stop: the running lab is what matters
+            return lab_dir.resolve()  # skaf stop: the running lab is what matters
         if is_running(lab_dir):
             print(f"[WARN] {config_path.name} changed after labs/{lab.name} was generated, but the lab is running: "
-                  f"stop it (skf stop {lab.name}) and run it again to use the changes")
+                  f"stop it (skaf stop {lab.name}) and run it again to use the changes")
             return lab_dir.resolve()
         print(f"[INFO] {config_path.name} changed after labs/{lab.name} was generated: generating it again")
         overwrite = True
@@ -146,7 +146,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         )
         return 2
     if is_running(lab_dir):
-        print(f"[OK] {lab_dir.name} is already running. Stop it with: skf stop {lab_dir.name}")
+        print(f"[OK] {lab_dir.name} is already running. Stop it with: skaf stop {lab_dir.name}")
         return 0
 
     command = ["kathara", "lstart"]
@@ -170,7 +170,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         interfaces = ", ".join(f"eth{index} = {network}" for index, network in enumerate(networks))
         print(f"Wireshark: open http://localhost:3000 in 20-30 s and capture on {interfaces}")
     print(f"Open a node:    cd {lab_dir} && kathara connect <node>")
-    print(f"Stop it with:   skf stop {lab_dir.name}")
+    print(f"Stop it with:   skaf stop {lab_dir.name}")
     return 0
 
 
@@ -266,7 +266,7 @@ def cmd_ui(args: argparse.Namespace) -> int:
     hosts = (f"127.0.0.1:{port}", f"localhost:{port}")
     app = create_app(args.workspace, args.labs_dir, allowed_hosts=hosts)
     url = f"http://127.0.0.1:{port}/"
-    print(f"SK-F editor: {url}   (workspace {args.workspace}, labs {args.labs_dir}; Ctrl+C to stop)")
+    print(f"SKaF editor: {url}   (workspace {args.workspace}, labs {args.labs_dir}; Ctrl+C to stop)")
     if args.open:
         import threading
         import webbrowser
@@ -278,8 +278,8 @@ def cmd_ui(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="skf",
-        description="SK-F: design Katharà labs in YAML, generate them, run experiments and read the results.",
+        prog="skaf",
+        description="SKaF: design Katharà labs in YAML, generate them, run experiments and read the results.",
     )
     sub = parser.add_subparsers(dest="command", required=True, metavar="command")
 
@@ -290,15 +290,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     generate = sub.add_parser("generate", help="validate a lab file and write the Katharà lab")
     gen_lab.add_arguments(generate, CONFIGS_DIR, LABS_DIR, validate_option=False)
-    generate.set_defaults(func=cmd_generate, skf=True)
+    generate.set_defaults(func=cmd_generate, from_cli=True)
 
     run = sub.add_parser(
         "run",
         help="start any lab, or run an experiment on it with --mode",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         description="Start a lab with Katharà, or run an experiment on it.\n\n"
-        "  skf run <lab>                  start it (kathara lstart); --no-terminals opens no terminal\n"
-        "  skf run <lab> --mode MODE ...  run simulate.sh: MODE is baseline, attack or full, and every\n"
+        "  skaf run <lab>                  start it (kathara lstart); --no-terminals opens no terminal\n"
+        "  skaf run <lab> --mode MODE ...  run simulate.sh: MODE is baseline, attack or full, and every\n"
         "                                 other option goes to it (see ./scripts/simulate.sh --help)\n\n"
         "<lab> is a generated lab (name in labs/ or path) or a lab file (name in configs/ or YAML path);\n"
         "a lab file that was never generated is generated first.",

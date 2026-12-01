@@ -2,7 +2,7 @@
 
 [Project overview](../README.md) · [Documentation](../docs/README.md)
 
-Prefer `./skf` for the normal workflow. Run the following commands from the
+Prefer `./skaf` for the normal workflow. Run the following commands from the
 repository root when you need an individual tool:
 
 | Command | Purpose |
@@ -33,7 +33,7 @@ directory and its parents for `labs/`. Use the repository root for these direct
 tools, or supply explicit paths where supported.
 
 `start.sh` and `stop.sh` take a directory argument; they have no `--help` option.
-Use `./skf run --help` and `./skf stop --help` for the corresponding CLI workflow.
+Use `./skaf run --help` and `./skaf stop --help` for the corresponding CLI workflow.
 
 The root `generate_lab.py` and `simulate.sh` are retained as compatibility
 launchers. The manual load helpers use the protocols described in

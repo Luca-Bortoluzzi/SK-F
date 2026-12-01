@@ -18,7 +18,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
-        # fastapi, uvicorn, ruamel.yaml and httpx: the editor (skf ui) and its tests
+        # fastapi, uvicorn, ruamel.yaml and httpx: the editor (skaf ui) and its tests
         run: python -m pip install PyYAML "fastapi>=0.100" "uvicorn>=0.23" "ruamel.yaml>=0.17" httpx
 
       - name: Unit tests (validator rules, reference labs, dictionary, skf, editor API)

@@ -2,7 +2,7 @@
 
 A generated lab is a folder with ``lab.conf``, one ``<node>.startup`` per node
 and, when the YAML declares roles, ``roles.conf``. These functions read that
-folder; they are shared by ``skf``, ``simulate.sh`` and the measurement tools,
+folder; they are shared by ``skaf``, ``simulate.sh`` and the measurement tools,
 so every tool picks the same server, target, attacker, zombies and clients.
 
 Roles come from ``roles.conf``. Without roles, nodes are recognised by name
@@ -159,7 +159,7 @@ def _resolve_for_shell(args: argparse.Namespace) -> str:
     if missing:
         raise LabError(
             f"{lab.name} is not an experiment lab, it lacks {'; '.join(missing)}. "
-            f"To just start it, use: skf run {lab.name} (without --mode)"
+            f"To just start it, use: skaf run {lab.name} (without --mode)"
         )
     server = args.server or lab.server()
     target = args.target or next(iter(lab.with_role("proxy")), None) or server

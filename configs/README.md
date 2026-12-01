@@ -7,14 +7,14 @@ The directory created under `labs/` uses the **`lab.name` inside the YAML**, whi
 can differ from the filename.
 
 ```bash
-skf validate configs/client-router-server.yml
-skf generate client-router-server
-skf run client-router-server --no-terminals
-skf stop client-router-server
+skaf validate configs/client-router-server.yml
+skaf generate client-router-server
+skaf run client-router-server --no-terminals
+skaf stop client-router-server
 ```
 
 These commands assume the editable installation described in [setup](../README.md#setup).
-Without it, use `./skf` from the repository root. `skf run <config>` can also
+Without it, use `./skaf` from the repository root. `skaf run <config>` can also
 generate a missing lab automatically.
 
 | Configuration argument | Generated lab name | Nodes | Purpose and current status |
@@ -32,7 +32,7 @@ checks declarations; it does not establish runtime reachability or start service
 zombie node, and their scripts, so it is intended for `dos_lab` and `mitigation`.
 Those labs declare `roles` (`server`, `proxy`, `attacker`, `zombie`) so the
 simulator finds each node.
-Use `skf run <config>` without an experiment mode to start other topologies.
+Use `skaf run <config>` without an experiment mode to start other topologies.
 When they provide the TCP service, measure it with
 `python3 scripts/run_connection_tests.py --lab <generated-lab-name>`.
 

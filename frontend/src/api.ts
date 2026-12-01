@@ -1,4 +1,4 @@
-// Calls to the `skf ui` server. Every call carries the session token the server
+// Calls to the `skaf ui` server. Every call carries the session token the server
 // wrote into the page (or, with `npm run dev`, the ?token= of the address).
 
 import type { Analysis, LabDocument, ProjectEntry, Schema } from "./types";
@@ -37,7 +37,7 @@ export class ApiError extends Error {
   static describe(status: number, detail: unknown): string {
     if (typeof detail === "string") return detail;
     if (detail && typeof detail === "object" && "message" in detail) return String((detail as { message: unknown }).message);
-    if (status === 401) return "Session expired: reopen the address printed by skf ui.";
+    if (status === 401) return "Session expired: reopen the address printed by skaf ui.";
     return `The server returned status ${status}.`;
   }
 }
@@ -51,7 +51,7 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(0, "The skf ui server is not responding. Is it still running?");
+    throw new ApiError(0, "The skaf ui server is not responding. Is it still running?");
   }
   const text = await response.text();
   let data: unknown = null;

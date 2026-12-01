@@ -1,4 +1,4 @@
-"""UI project documents and their conversion to and from SK-F YAML.
+"""UI project documents and their conversion to and from SKaF YAML.
 
 The browser edits a *document*: a JSON object with stable ids for nodes, ports
 and networks, and the positions of the drawing. Only the YAML is saved: the
@@ -6,7 +6,7 @@ drawing is not, and a lab is always opened with an automatic layout. This module
 
 * checks the shape of a document (``check_document``) and reports repeated
   names as diagnostics (``naming_issues``);
-* converts it to the plain SK-F configuration (``document_to_config``) and to
+* converts it to the plain SKaF configuration (``document_to_config``) and to
   YAML text (``render_yaml``), keeping the comments and formatting of an
   existing file when one is given;
 * builds a document from an existing YAML file (``open_config``), with an
@@ -15,7 +15,7 @@ drawing is not, and a lab is always opened with an automatic layout. This module
   ``nodes.r1.interfaces[0].ip``) back to document elements and fields;
 * writes files inside the workspace only, atomically.
 
-The SK-F generator stays the only authority on what is valid: this module
+The SKaF generator stays the only authority on what is valid: this module
 never re-implements its rules. In particular it never *fixes* a file: keys the
 editor does not know and references to missing names are carried through, so
 the generator still reports them.
@@ -226,7 +226,7 @@ def naming_issues(document: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 # ---------------------------------------------------------------------------
-# Document -> SK-F configuration
+# Document -> SKaF configuration
 # ---------------------------------------------------------------------------
 
 
@@ -253,7 +253,7 @@ def _with_extra(body: dict[str, Any], owner: dict[str, Any] | None) -> dict[str,
 
 
 def document_to_config(document: dict[str, Any]) -> tuple[dict[str, Any], IdMap]:
-    """The plain SK-F configuration of a document, and the map back to its ids."""
+    """The plain SKaF configuration of a document, and the map back to its ids."""
     check_document(document)
     repeated = naming_issues(document)
     if repeated:
@@ -382,7 +382,7 @@ def _ruamel():
     try:
         from ruamel.yaml import YAML
         from ruamel.yaml.comments import CommentedMap, CommentedSeq
-    except ImportError as exc:  # pragma: no cover - reported by skf ui
+    except ImportError as exc:  # pragma: no cover - reported by skaf ui
         raise RuntimeError("the editor needs ruamel.yaml: pip install 'ruamel.yaml>=0.17'") from exc
     return YAML, CommentedMap, CommentedSeq
 
@@ -487,7 +487,7 @@ def load_yaml(text: str) -> Any:
 
 
 # ---------------------------------------------------------------------------
-# SK-F configuration -> document
+# SKaF configuration -> document
 # ---------------------------------------------------------------------------
 
 
