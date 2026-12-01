@@ -1,0 +1,12 @@
+# One rule of the validator. The header says what the generator must report;
+# tests/test_rules.py checks it. 'valid' means no error at all.
+# expect: error: network 'lan_z' does not exist
+lab: {name: t}
+addressing:
+  subnets:
+    lan_z: 10.0.0.0/24
+nodes:
+  h1:
+    interfaces: [{network: a, ip: 10.0.1.1/24}]
+  h2:
+    interfaces: [{network: a, ip: 10.0.1.2/24}]

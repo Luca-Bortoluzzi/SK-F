@@ -1,0 +1,22 @@
+# One rule of the validator. The header says what the generator must report;
+# tests/test_rules.py checks it. 'valid' means no error at all.
+# expect: error: 'sw1' has 2 port(s) cabled to 'sw2', but 'sw2' has 1 cabled to 'sw1'
+lab: {name: t}
+nodes:
+  sw1:
+    type: switch
+    ports:
+      - {connect: pc1}
+      - {connect: sw2}
+      - {connect: sw2}
+  sw2:
+    type: switch
+    ports:
+      - {connect: sw1}
+      - {connect: pc2}
+  pc1:
+    interfaces:
+      - {switch: sw1, ip: 10.0.0.10/24}
+  pc2:
+    interfaces:
+      - {switch: sw2, ip: 10.0.0.11/24}

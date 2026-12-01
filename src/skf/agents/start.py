@@ -11,11 +11,13 @@ import sys
 import time
 from pathlib import Path
 
+from skf import ROOT
 from skf.labs import read_lab
 
 
 DEFAULT_LAB = "dos_lab"
-DEFAULT_SOURCE = Path("attacks/zombie/zombie.py")
+# The agent the example labs run (ATTACK/STOP/PING on TCP 9999), paired with configs/attacker/attacker.py.
+DEFAULT_SOURCE = ROOT / "configs" / "attacker" / "zombie.py"
 DEFAULT_SHARED_SCRIPT = "zombie.py"
 TIMEOUT = 12
 MARKER = "__ZOMBIES_START_RC__:"

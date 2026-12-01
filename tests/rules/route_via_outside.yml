@@ -1,0 +1,14 @@
+# One rule of the validator. The header says what the generator must report;
+# tests/test_rules.py checks it. 'valid' means no error at all.
+# expect: error: next hop 10.9.9.9 is outside every local subnet
+lab: {name: t}
+nodes:
+  h1:
+    interfaces:
+      - network: a
+        ip: 10.0.0.1/24
+    routes: [{to: 10.5.0.0/16, via: 10.9.9.9}]
+  h2:
+    interfaces:
+      - network: a
+        ip: 10.0.0.2/24

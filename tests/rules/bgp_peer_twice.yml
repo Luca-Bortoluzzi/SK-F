@@ -1,0 +1,16 @@
+# One rule of the validator. The header says what the generator must report;
+# tests/test_rules.py checks it. 'valid' means no error at all.
+# expect: error: 10.0.0.9 already has a BGP session on 'r1'
+lab: {name: t}
+nodes:
+  r1:
+    type: router
+    interfaces:
+      - {network: a, ip: 10.0.0.1/24}
+      - {network: b, ip: 10.0.1.1/24}
+    bgp:
+      asn: 1
+      router_id: 1.1.1.1
+      peers:
+        - {ip: 10.0.0.9, asn: 2}
+        - {ip: 10.0.0.9, asn: 3}

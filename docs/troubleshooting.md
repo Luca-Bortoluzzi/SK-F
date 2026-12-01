@@ -116,7 +116,7 @@ is mounted, and the shell command can execute. For slow container startup, tune
 | TCP succeeds but the application fails | `BUSY`, `RATE_LIMITED`, `BACKEND_UNAVAILABLE`, or an incompatible service can yield `pong_not_received`. Inspect application/proxy logs. |
 | No availability drop during `dos` | Check controller output and agent logs for actual dispatch. Also check whether the measurement window ended before load started, or extended past its duration. |
 | Baseline is already overloaded | An earlier run may have left agents active with `--keep-running` or `--no-start`. Stop and restart the lab for an independent baseline. |
-| `STOP` is rejected | Timed agents under `configs/zombie_*/` do not implement `STOP`. Wait for expiry or stop the lab. See [load-script variants](../attacks/README.md). |
+| `STOP` is rejected | The zombie runs an old agent without `STOP`: regenerate the lab (`skaf generate <config> --force`) or restart the agents with `python3 scripts/zombies_start.py --restart`. See [load-script variants](../attacks/README.md). |
 | Fewer rows than clients × attempts | Clients whose container is not running in this lab are skipped. Inspect the main connection-test log. |
 | Server metrics missing | Check `/tmp/service.log`, availability of `/shared`, metrics environment variables, and write permissions. An already listening process may not be the instrumented service. |
 | Server counters seem to include earlier runs | Reusing a running service resets the CSV, not its in-memory counters. Restart the lab for fresh counters. |

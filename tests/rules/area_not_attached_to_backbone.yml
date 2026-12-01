@@ -1,0 +1,33 @@
+# One rule of the validator. The header says what the generator must report;
+# tests/test_rules.py checks it. 'valid' means no error at all.
+# expect: error: no router connects area 5 to area 0
+lab: {name: t}
+nodes:
+  r1:
+    type: router
+    interfaces:
+      - network: a
+        ip: 10.0.0.1/24
+      - network: b
+        ip: 10.0.1.1/24
+    ospf:
+      router_id: 1.1.1.1
+      areas:
+        - id: 0
+          networks: [a]
+        - id: 6
+          networks: [b]
+  r2:
+    type: router
+    interfaces:
+      - network: b
+        ip: 10.0.1.2/24
+      - network: c
+        ip: 10.0.2.1/24
+    ospf:
+      router_id: 2.2.2.2
+      areas:
+        - id: 6
+          networks: [b]
+        - id: 5
+          networks: [c]

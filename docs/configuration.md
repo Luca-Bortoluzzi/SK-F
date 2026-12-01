@@ -507,7 +507,7 @@ error can reveal further issues. Errors block generation; warnings do not.
 | 9 | Network in `addressing.subnets` that does not exist | error, with suggestion |
 | 10 | `ip: auto` in a network with no subnet, or more `auto` interfaces than free addresses (also when the point-to-point pool is full) | error |
 | 11 | Network with a single node | warning |
-| 12 | `gateway` outside every local subnet | error |
+| 12 | `gateway` outside every local subnet, equal to an address of the node itself or to the network or broadcast address, or not the address of another node on that network | error |
 | 13 | Host without `gateway` on LANs with more than one router | error |
 | 14 | Host with no router on its LANs and no `gateway` or `routes`: it reaches only its own networks | warning |
 | 15 | Static route with `via` outside every local subnet | error |
@@ -527,9 +527,9 @@ error can reveal further issues. Errors block generation; warnings do not.
 | 29 | BGP session declared on one router only | error |
 | 30 | eBGP neighbors sharing no network (multihop) | error |
 | 31 | iBGP neighbors sharing no network, without `ospf` on both | error |
-| 32 | Network in `bgp.networks` that does not exist or has no subnet | error |
+| 32 | Network in `bgp.networks` that does not exist, has no subnet, or that the router neither is attached to nor learns through `ospf`, `rip`, a static route or a router with `frr_config` (FRR's import check would never announce it) | error |
 | 33 | `bgp` section with neither `neighbors` nor `peers` | error |
-| 34 | BGP peer outside every local subnet (multihop), equal to an address of the router, already in session, or belonging to a router with a generated `bgp` section | error |
+| 34 | BGP peer outside every local subnet (multihop), equal to an address of the router, already in session, belonging to a router with a generated `bgp` section, or to a router with neither `bgp` nor `frr_config` | error |
 | 35 | iBGP over OSPF with a router ID that is an interface address not in OSPF | error |
 | 36 | iBGP over OSPF with a router ID that belongs to another node or lies inside a lab network | error |
 | 37 | Two routers of the same AS that are not BGP neighbors | warning |
@@ -544,6 +544,7 @@ error can reveal further issues. Errors block generation; warnings do not.
 | 46 | `capture.networks` naming a switch's network | error: not supported yet |
 | 47 | Switches cabled in a loop with spanning tree off on some of them | warning: broadcast storm |
 | 48 | Host with no IP address on any interface | warning: it cannot communicate over IP |
+| 49 | LAN with hosts whose routers run `ospf` or `rip` with neighbors but list it in no `ospf`, `rip` or `bgp` networks, with no static route to it | warning: the rest of the lab cannot reach its hosts |
 
 An **OSPF domain** is a set of routers linked by networks where OSPF runs on
 both ends. A domain made of a single area needs no backbone, whatever the area

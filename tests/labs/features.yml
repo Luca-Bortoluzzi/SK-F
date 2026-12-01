@@ -1,0 +1,149 @@
+# Covers the translator features no example uses: OSPF totally_stub, stub and
+# nssa areas, iBGP over router IDs (loopback and interface address), eBGP with
+# announced networks, RIP redistributed into OSPF, frr_config, static routes,
+# kathara options and capture. Verified in Katharà: every host reaches every host.
+lab:
+  name: features
+  description: Every translator feature in one lab
+
+capture:
+  networks: [e1]
+
+nodes:
+  # --- AS 65001: one external router ---
+  ext:
+    type: router
+    interfaces:
+      - {network: le, ip: 10.9.0.1/24}
+      - {network: e1, ip: 10.0.1.1/30}
+    bgp:
+      asn: 65001
+      router_id: 9.9.9.9
+      neighbors: [b1]
+      networks: [le]
+  pe:
+    interfaces: [{network: le, ip: 10.9.0.10/24}]
+
+  # --- AS 65002: iBGP full mesh over OSPF, three ABRs ---
+  b1:
+    type: router
+    interfaces:
+      - {network: e1,  ip: 10.0.1.2/30}
+      - {network: c12, ip: 10.2.0.1/30}
+      - {network: a30, ip: 10.30.0.1/30}
+    ospf:
+      router_id: 10.255.255.1
+      areas:
+        - id: 0
+          networks: [c12]
+        - id: 30
+          type: stub
+          networks: [a30]
+    bgp:
+      asn: 65002
+      router_id: 10.255.255.1
+      neighbors: [ext, b2, b3]
+      networks: [lan10, lan30, lanrip]
+  b2:
+    type: router
+    interfaces:
+      - {network: c12, ip: 10.2.0.2/30}
+      - {network: c23, ip: 10.2.0.5/30}
+      - {network: a20, ip: 10.20.0.1/30}
+    ospf:
+      router_id: 10.2.0.2
+      areas:
+        - id: 0
+          networks: [c12, c23]
+        - id: 20
+          type: nssa
+          networks: [a20]
+    bgp:
+      asn: 65002
+      router_id: 10.2.0.2
+      neighbors: [b1, b3]
+  b3:
+    type: router
+    interfaces:
+      - {network: c23, ip: 10.2.0.6/30}
+      - {network: a10, ip: 10.10.0.1/30}
+    ospf:
+      router_id: 10.255.255.3
+      areas:
+        - id: 0
+          networks: [c23]
+        - id: 10
+          type: totally_stub
+          networks: [a10]
+    bgp:
+      asn: 65002
+      router_id: 10.255.255.3
+      neighbors: [b1, b2]
+
+  # --- area 10, totally stubby ---
+  r10:
+    type: router
+    interfaces:
+      - {network: a10,   ip: 10.10.0.2/30}
+      - {network: lan10, ip: 10.10.1.1/24}
+    ospf:
+      router_id: 10.10.0.2
+      areas:
+        - id: 10
+          type: totally_stub
+          networks: [a10, lan10]
+  p10:
+    interfaces: [{network: lan10, ip: 10.10.1.10/24}]
+    routes: [{to: 10.99.0.0/16, via: 10.10.1.1}]
+    kathara:
+      mem: 128m
+      cpus: 0.5
+      sysctl: [net.ipv4.tcp_syncookies=1]
+      env: [MODE=test]
+      num_terms: 0
+
+  # --- area 20, NSSA, redistributes a RIP domain ---
+  r20:
+    type: router
+    interfaces:
+      - {network: a20, ip: 10.20.0.2/30}
+      - {network: rip, ip: 10.20.1.1/30}
+    ospf:
+      router_id: 10.20.0.2
+      areas:
+        - id: 20
+          type: nssa
+          networks: [a20]
+    rip:
+      networks: [rip]
+  rr:
+    type: router
+    interfaces:
+      - {network: rip,    ip: 10.20.1.2/30}
+      - {network: lanrip, ip: 10.20.2.1/24}
+    rip:
+      networks: [rip, lanrip]
+  prip:
+    interfaces: [{network: lanrip, ip: 10.20.2.10/24}]
+
+  # --- area 30, stub, hand-written FRR ---
+  r30:
+    type: router
+    interfaces:
+      - {network: a30,   ip: 10.30.0.2/30}
+      - {network: lan30, ip: 10.30.1.1/24}
+    frr_config: |
+      frr defaults traditional
+      hostname r30
+      service integrated-vtysh-config
+      !
+      router ospf
+       ospf router-id 10.30.0.2
+       area 30 stub
+       network 10.30.0.0/30 area 30
+       network 10.30.1.0/24 area 30
+      !
+      line vty
+      !
+  p30:
+    interfaces: [{network: lan30, ip: 10.30.1.10/24}]

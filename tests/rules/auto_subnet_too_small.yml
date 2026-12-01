@@ -1,0 +1,14 @@
+# One rule of the validator. The header says what the generator must report;
+# tests/test_rules.py checks it. 'valid' means no error at all.
+# expect: error: network 'a' (10.0.0.0/30) has 2 free addresses for 3 interfaces with ip auto
+lab: {name: t}
+addressing:
+  subnets:
+    a: 10.0.0.0/30
+nodes:
+  h1:
+    interfaces: [{network: a, ip: auto}]
+  h2:
+    interfaces: [{network: a, ip: auto}]
+  h3:
+    interfaces: [{network: a, ip: auto}]

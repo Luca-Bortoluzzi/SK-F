@@ -1,0 +1,8 @@
+# One rule of the validator. The header says what the generator must report;
+# tests/test_rules.py checks it. 'valid' means no error at all.
+# expect: error: an interface connects to a network or to a switch, not both
+lab: {name: t}
+nodes:
+  pc1:
+    interfaces:
+      - {network: a, switch: sw1, ip: 10.0.0.10/24}

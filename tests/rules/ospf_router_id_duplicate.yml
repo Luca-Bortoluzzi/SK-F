@@ -1,0 +1,29 @@
+# One rule of the validator. The header says what the generator must report;
+# tests/test_rules.py checks it. 'valid' means no error at all.
+# expect: error: OSPF router ID 1.1.1.1 is already used by 'r1'
+lab: {name: t}
+nodes:
+  r1:
+    type: router
+    interfaces:
+      - network: a
+        ip: 10.0.0.1/24
+      - network: b
+        ip: 10.0.1.1/24
+    ospf:
+      router_id: 1.1.1.1
+      areas:
+        - id: 0
+          networks: [a]
+  r2:
+    type: router
+    interfaces:
+      - network: a
+        ip: 10.0.0.2/24
+      - network: c
+        ip: 10.0.2.1/24
+    ospf:
+      router_id: 1.1.1.1
+      areas:
+        - id: 0
+          networks: [a]

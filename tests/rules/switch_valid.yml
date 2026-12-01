@@ -1,0 +1,19 @@
+# One rule of the validator. The header says what the generator must report;
+# tests/test_rules.py checks it. 'valid' means no error at all.
+# expect: valid
+lab: {name: t}
+addressing:
+  subnets:
+    sw1: 10.0.0.0/24
+nodes:
+  sw1:
+    type: switch
+    ports:
+      - {connect: pc1}
+      - {connect: pc2}
+  pc1:
+    interfaces:
+      - {switch: sw1, ip: auto}
+  pc2:
+    interfaces:
+      - {switch: sw1, ip: auto}

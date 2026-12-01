@@ -1,0 +1,74 @@
+# Two switches cabled twice (a loop that spanning tree must break), hosts and
+# two OSPF routers on the switches' network, a LAN behind each router.
+lab:
+  name: switches
+  description: Switches with spanning tree, OSPF routers and LANs
+
+addressing:
+  subnets:
+    sw2: 10.0.1.0/24          # sw1 and sw2 are connected: one network, either name
+    lan_b: 10.0.2.0/24
+    lan_c: 10.0.3.0/24
+
+nodes:
+  sw1:
+    type: switch
+    ports:
+      - {connect: pc1}
+      - {connect: pc2}
+      - {connect: r1}
+      - {connect: sw2}
+      - {connect: sw2}
+
+  sw2:
+    type: switch
+    ports:
+      - {connect: sw1}
+      - {connect: sw1}
+      - {connect: pc3}
+      - {connect: r2}
+
+  pc1:
+    interfaces:
+      - {switch: sw1, ip: auto}
+    gateway: 10.0.1.1
+
+  pc2:
+    interfaces:
+      - {switch: sw1, ip: auto}
+    gateway: 10.0.1.1
+
+  pc3:
+    interfaces:
+      - {switch: sw2, ip: auto}
+    gateway: 10.0.1.2
+
+  r1:
+    type: router
+    interfaces:
+      - {switch: sw1, ip: auto}
+      - {network: lan_b, ip: auto}
+    ospf:
+      router_id: 1.1.1.1
+      areas:
+        - id: 0
+          networks: [sw1, lan_b]
+
+  r2:
+    type: router
+    interfaces:
+      - {switch: sw2, ip: auto}
+      - {network: lan_c, ip: auto}
+    ospf:
+      router_id: 2.2.2.2
+      areas:
+        - id: 0
+          networks: [sw2, lan_c]
+
+  srv_b:
+    interfaces:
+      - {network: lan_b, ip: auto}
+
+  srv_c:
+    interfaces:
+      - {network: lan_c, ip: auto}

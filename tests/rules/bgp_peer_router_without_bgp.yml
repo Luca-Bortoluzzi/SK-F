@@ -1,0 +1,32 @@
+# One rule of the validator. The header says what the generator must report;
+# tests/test_rules.py checks it. 'valid' means no error at all.
+# expect: error: 10.0.9.1 belongs to 'r1', which has no bgp section
+lab:
+  name: t
+nodes:
+  r1:
+    type: router
+    interfaces:
+      - network: core
+        ip: 10.0.9.1/30
+      - network: l1
+        ip: 10.0.1.1/24
+    ospf:
+      router_id: 1.1.1.1
+      areas:
+        - id: 0
+          networks: [core, l1]
+  r2:
+    type: router
+    interfaces:
+      - network: core
+        ip: 10.0.9.2/30
+      - network: l2
+        ip: 10.0.2.1/24
+    bgp:
+      asn: 2
+      router_id: 2.2.2.2
+      peers:
+        - ip: 10.0.9.1
+          asn: 1
+      networks: [l2]

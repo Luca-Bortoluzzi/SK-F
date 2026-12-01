@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import difflib
 import ipaddress
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from itertools import combinations
 from pathlib import Path
@@ -631,6 +631,7 @@ class Parser:
         self._check_ospf(lab)  # areas per network, area types, area 0, router IDs
         self._resolve_bgp(lab)  # neighbors, sessions, networks, loopbacks, full mesh
         self._resolve_redistribution(lab)  # OSPF/RIP mutual redistribution
+        self._check_unrouted_lans(lab)  # LANs with hosts that no routing section announces
 
     # -- networks of the ospf and rip sections ---------------------------------
 
@@ -849,13 +850,36 @@ class Parser:
     def _local_subnets(node: Node) -> list[IPv4Network]:
         return [interface.ip.network for interface in node.interfaces if interface.ip is not None]
 
+    def _check_gateway(self, node: Node, networks: dict[str, list[tuple[Node, Interface]]], path: ConfigPath) -> None:
+        """An explicit gateway must be another node's address on one of the node's networks."""
+        gateway = node.gateway
+        local = [interface for interface in node.interfaces if interface.ip is not None and gateway in interface.ip.network]
+        if not local:
+            self._error(f"gateway {gateway} is outside every local subnet", path)
+            return
+        if any(gateway == interface.ip.ip for interface in node.interfaces if interface.ip is not None):
+            self._error(f"gateway {gateway} is an address of '{node.name}' itself", path)
+            return
+        subnet = local[0].ip.network
+        if subnet.prefixlen < 31 and gateway in (subnet.network_address, subnet.broadcast_address):
+            kind = "network" if gateway == subnet.network_address else "broadcast"
+            self._error(f"gateway {gateway} is the {kind} address of {subnet}", path)
+            return
+        owners = {
+            other_interface.ip.ip
+            for interface in local
+            for other, other_interface in networks[interface.network]
+            if other is not node and other_interface.ip is not None
+        }
+        if gateway not in owners:
+            self._error(f"gateway {gateway} is not an address of any node on network '{local[0].network}'", path)
+
     def _resolve_gateways(self, lab: Lab) -> None:
         networks = lab.networks()
         for node in lab.nodes.values():
             path = ("nodes", node.name)
             if node.gateway is not None:
-                if not any(node.gateway in subnet for subnet in self._local_subnets(node)):
-                    self._error(f"gateway {node.gateway} is outside every local subnet", path + ("gateway",))
+                self._check_gateway(node, networks, path + ("gateway",))
                 continue
             if node.is_router or not self._local_subnets(node):
                 continue
@@ -1122,6 +1146,12 @@ class Parser:
                     path + ("ip",),
                 )
                 continue
+            if other is not None and other[0].is_router and not other[0].bgp and other[0].frr_config is None:
+                self._error(
+                    f"{address} belongs to '{other[0].name}', which has no bgp section: the session never comes up",
+                    path + ("ip",),
+                )
+                continue
             label = peer.get("description") or (other[0].name if other else "external")
             node.bgp_neighbors.append(BgpNeighbor(address, peer["asn"], label, internal=peer["asn"] == node.asn))
             sessions.add(address)
@@ -1139,8 +1169,60 @@ class Parser:
                 self._error(f"network '{name}' does not exist" + (f": did you mean '{close[0]}'?" if close else ""), path + (index,))
             elif name not in self._subnets:
                 self._error(f"network '{name}' has no addressed interface, so it has no subnet to announce", path + (index,))
+            elif not self._has_route_to(lab, node, name):
+                # bgp network import-check: FRR announces only prefixes present in the routing table.
+                self._error(
+                    f"'{node.name}' has no interface on network '{name}' and does not learn it through ospf or rip: "
+                    "BGP never announces it",
+                    path + (index,),
+                )
             else:
                 node.bgp_networks.append(self._subnets[name])
+
+    def _has_route_to(self, lab: Lab, node: Node, network: str) -> bool:
+        """Whether the router has ``network`` in its routing table: connected, static or learned via OSPF/RIP."""
+        if any(interface.network == network and interface.ip is not None for interface in node.interfaces):
+            return True
+        subnet = self._subnets[network]
+        if node.gateway is not None or any(subnet.subnet_of(route.to) for route in node.routes):
+            return True
+        if any(other.frr_config is not None for other, _ in lab.networks()[network]):
+            return True  # hand-written routing may announce it: the validator cannot tell
+        return network in self._igp_networks(lab, node)
+
+    def _igp_networks(self, lab: Lab, node: Node) -> set[str]:
+        """Networks the router learns through OSPF or RIP, across routers that redistribute between the two."""
+        protocols = ("ospf", "rip")
+        domains = self._routing_domains(lab)
+
+        def domains_of(router: Node) -> set[tuple[str, str]]:
+            return {
+                (protocol, domains[protocol][router.name])
+                for protocol in protocols
+                if any(interface.runs(protocol) for interface in router.interfaces)
+            }
+
+        reach = domains_of(node)
+        bridges = [
+            pairs
+            for router in lab.nodes.values()
+            if router.is_router and router.frr_config is None and len(pairs := domains_of(router)) > 1
+        ]
+        changed = True
+        while changed:
+            changed = False
+            for pairs in bridges:
+                if pairs & reach and not pairs <= reach:
+                    reach |= pairs
+                    changed = True
+
+        return {
+            network
+            for network, attachments in lab.networks().items()
+            for other, interface in attachments
+            for protocol in protocols
+            if interface.runs(protocol) and (protocol, domains[protocol][other.name]) in reach
+        }
 
     def _resolve_loopback(self, lab: Lab, node: Node) -> None:
         """iBGP sessions across the AS use the router ID: it must be an address announced in OSPF."""
@@ -1211,6 +1293,45 @@ class Parser:
             protocol: {node.name: find((protocol, node.name))[1] for node in lab.nodes.values()}
             for protocol in ("ospf", "rip", "bgp")
         }
+
+    def _check_unrouted_lans(self, lab: Lab) -> None:
+        """Warn about a LAN with hosts whose routers run OSPF or RIP with neighbors but announce it nowhere."""
+        domains = self._routing_domains(lab)
+        domain_size = Counter(
+            (protocol, domain) for protocol in ("ospf", "rip") for domain in domains[protocol].values()
+        )
+        announced_in_bgp = {subnet for node in lab.nodes.values() for subnet in node.bgp_networks}
+        static = [route.to for node in lab.nodes.values() for route in node.routes if route.to.prefixlen > 0]
+
+        for network, attachments in lab.networks().items():
+            addressed = [(node, interface) for node, interface in attachments if interface.ip is not None]
+            routers = [node for node, _ in addressed if node.is_router]
+            if not routers or not any(not node.is_router and not node.is_switch for node, _ in addressed):
+                continue
+            if any(router.frr_config is not None for router in routers):
+                continue  # its routing is hand-written
+            if any(interface.routing for _, interface in addressed):
+                continue  # OSPF or RIP runs on it
+            subnet = addressed[0][1].ip.network
+            if subnet in announced_in_bgp or any(subnet.subnet_of(route) for route in static):
+                continue
+            # Only routers with routing neighbors: a lone router already reaches all its LANs.
+            speaking = [
+                router
+                for router in routers
+                if any(
+                    domain_size[(protocol, domains[protocol][router.name])] > 1
+                    for protocol in ("ospf", "rip")
+                    if getattr(router, protocol)
+                )
+            ]
+            if speaking:
+                self._warning(
+                    f"network '{network}' has hosts but no router announces it (it is in no ospf, rip or bgp "
+                    f"networks of {', '.join(router.name for router in speaking)}): the rest of the lab cannot reach them",
+                    ("nodes", speaking[0].name),
+                    at_key=True,
+                )
 
     def _resolve_redistribution(self, lab: Lab) -> None:
         domains = self._routing_domains(lab)

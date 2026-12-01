@@ -1,0 +1,68 @@
+# Covers ip: auto (declared subnet, subnet from an explicit address,
+# point-to-point pool) and a BGP peer that SKaF does not generate (frr_config).
+# Verified in Katharà: every host reaches every host, the peer session is up.
+lab:
+  name: auto_peers
+
+addressing:
+  point_to_point: 10.0.255.0/24
+  subnets:
+    lan_a: 10.10.1.0/24
+
+nodes:
+  pc_a1:
+    interfaces: [{network: lan_a, ip: auto}]
+  pc_a2:
+    interfaces: [{network: lan_a, ip: auto}]
+  r1:
+    type: router
+    interfaces:
+      - {network: lan_a, ip: auto}
+      - {network: r1_r2, ip: auto}
+    ospf:
+      router_id: 1.1.1.1
+      areas:
+        - id: 0
+          networks: [lan_a, r1_r2]
+  r2:
+    type: router
+    interfaces:
+      - {network: r1_r2, ip: auto}
+      - {network: r2_ext, ip: auto}
+      - {network: lan_b, ip: 10.20.1.1/24}
+    ospf:
+      router_id: 2.2.2.2
+      areas:
+        - id: 0
+          networks: [r1_r2, lan_b]
+    bgp:
+      asn: 65001
+      router_id: 2.2.2.2
+      peers:
+        - {ip: 10.0.255.6, asn: 65099, description: hand-written ext}
+      networks: [lan_a, lan_b]
+  pc_b:
+    interfaces: [{network: lan_b, ip: auto}]
+  ext:
+    type: router
+    interfaces:
+      - {network: r2_ext, ip: 10.0.255.6/30}
+      - {network: lan_x, ip: 10.99.0.1/24}
+    frr_config: |
+      frr defaults traditional
+      hostname ext
+      service integrated-vtysh-config
+      !
+      router bgp 65099
+       bgp router-id 9.9.9.9
+       no bgp ebgp-requires-policy
+       neighbor 10.0.255.5 remote-as 65001
+       !
+       address-family ipv4 unicast
+        network 10.99.0.0/24
+       exit-address-family
+      !
+      line vty
+      !
+  pc_x:
+    interfaces: [{network: lan_x, ip: auto}]

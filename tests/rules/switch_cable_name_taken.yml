@@ -1,0 +1,20 @@
+# One rule of the validator. The header says what the generator must report;
+# tests/test_rules.py checks it. 'valid' means no error at all.
+# expect: error: network 'sw1_eth0' has the name SKaF gives the cable on port eth0 of 'sw1'
+lab: {name: t}
+nodes:
+  sw1:
+    type: switch
+    ports:
+      - {connect: pc1}
+      - {connect: pc2}
+  pc1:
+    interfaces:
+      - {switch: sw1, ip: 10.0.0.10/24}
+  pc2:
+    interfaces:
+      - {switch: sw1, ip: 10.0.0.11/24}
+      - {network: sw1_eth0, ip: 10.0.9.11/24}
+  pc3:
+    interfaces:
+      - {network: sw1_eth0, ip: 10.0.9.12/24}

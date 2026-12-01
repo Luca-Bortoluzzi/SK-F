@@ -1,0 +1,9 @@
+# One rule of the validator. The header says what the generator must report;
+# tests/test_rules.py checks it. 'valid' means no error at all.
+# expect: error: '2001:db8::10/64' is an IPv6 address
+lab: {name: t}
+nodes:
+  h:
+    interfaces:
+      - network: a
+        ip: 2001:db8::10/64

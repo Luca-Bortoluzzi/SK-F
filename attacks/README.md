@@ -16,21 +16,26 @@ The standard `simulate.sh` workflow uses files that the example labs copy from
 | Controller | `configs/attacker/attacker.py` |
 | Agents | `configs/zombie_1/zombie.py`, `configs/zombie_2/zombie.py`, `configs/zombie_3/zombie.py` |
 | Command | `ATTACK <ip> <port> <connections> <duration_seconds>` on TCP 9999 |
-| Completion | Workers stop after their requested duration; the listener stays running |
+| Completion | Workers stop after their requested duration, on `STOP`, or when a new `ATTACK` replaces the load; the listener stays running |
+| Other commands | `STOP` ends the running load (reply `OK stop`); `PING` answers `PONG` |
 
 The controller defaults to 300 connections per zombie and 30 seconds when invoked
 directly. The simulator explicitly supplies its own defaults: 40 connections and
 60 seconds. The controller caps requests at 1,000 connections and 90 seconds;
 each supplied agent further caps them at 100 connections and 180 seconds.
 Together, the normal workflow is limited to 100 connections per agent and a
-requested duration of 90 seconds.
+requested duration of 90 seconds. An agent runs one load at a time: a second
+`ATTACK` stops the first one, so repeated commands never exceed the cap.
 
 These agents hold TCP sockets without selecting a menu option, reconnecting in
-cycles. They do not implement `STOP` or a successful `PING` response. The
-simulator's readiness probe accepts any returned response, so an agent can log a
-rejected `PING` while still being considered ready. Wait for load expiry or stop
-the lab to end the experiment. Do not use `scripts/zombies_stop.py` as a stop
-mechanism for these timed agents.
+cycles. To end the load early, run `python3 scripts/zombies_stop.py --lab dos_lab`:
+it sends `STOP` through the attacker node and fails if a zombie does not answer
+`OK`. All four copies (`configs/attacker/`, `configs/zombie_*/`) must stay
+identical; `tests/test_zombie.py` checks it.
+
+`python3 scripts/zombies_start.py --lab dos_lab` copies this agent
+(`configs/attacker/zombie.py`) to the generated lab's `shared/zombie.py` and starts
+it on the nodes with role `zombie` (else the `zombie*` nodes).
 
 The copy at `configs/attacker/zombie.py` uses the same timed implementation but is
 not a separate agent node in the supplied YAML.
@@ -49,8 +54,9 @@ There is no duration argument or automatic end time. The controller defaults to
 30 workers and a 0.01-second delay, and caps workers at 100 and delay at 2 seconds.
 Those are controller-side bounds, not validation performed by the agent itself.
 
-The host helper `python3 scripts/zombies_start.py --lab dos_lab` copies this STOP-capable
-agent to the generated lab's `shared/zombie.py` and starts it on the nodes with
+To use this implementation, pass it to the host helper:
+`python3 scripts/zombies_start.py --lab dos_lab --source attacks/zombie/zombie.py`
+copies it to the generated lab's `shared/zombie.py` and starts it on the nodes with
 role `zombie` (else the `zombie*` nodes). It does not replace already running agents unless `--restart`
 is passed. Options include `--nodes zombie_1,zombie_2`, `--source PATH`, and
 `--shared-script NAME`. With `--restart`, matching Python processes are forcibly
@@ -68,7 +74,7 @@ default to lab name `dos_lab`. Run these commands from the repository root.
 Both require an already running lab; they neither generate nor start it.
 
 `scripts/zombies_start.py` only selects an agent script; it does not copy or switch the
-attacker controller. Do not use its default agent as a drop-in replacement in
+attacker controller. Do not use this agent as a drop-in replacement in
 the timed simulator: the timed controller's duration would be interpreted as a
 delay, and load would not expire. Use a separate lab configuration and a matched
 controller/agent pair for this workflow.

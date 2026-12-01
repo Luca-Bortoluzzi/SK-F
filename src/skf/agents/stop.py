@@ -40,14 +40,22 @@ def find_zombies_file():
             return path
     return None
 
+failed = []
+
 def send_stop(ip):
     try:
         with socket.create_connection((ip, ZOMBIE_PORT), timeout=4) as sock:
             sock.sendall(b"STOP\n")
             reply = sock.recv(1024).decode(errors="ignore").strip()
-        print(f"[OK] Zombie {ip}: stop sent" + (f" - {reply}" if reply else ""))
     except Exception as exc:
         print(f"[ERROR] Zombie {ip} is unreachable: {exc}")
+        failed.append(ip)
+        return
+    if reply.startswith("OK"):
+        print(f"[OK] Zombie {ip}: {reply}")
+    else:
+        print(f"[ERROR] Zombie {ip} did not stop: {reply or 'no reply'}")
+        failed.append(ip)
 
 zombies_file = find_zombies_file()
 if not zombies_file:
@@ -76,6 +84,9 @@ for ip in zombies:
 for thread in threads:
     thread.join()
 
+if failed:
+    print(f"[ERROR] Stop failed on: {', '.join(failed)}")
+    raise SystemExit(1)
 print("[OK] Stop complete.")
 PY
 fi

@@ -1,0 +1,11 @@
+# One rule of the validator. The header says what the generator must report;
+# tests/test_rules.py checks it. 'valid' means no error at all.
+# expect: error: network 'a' has no subnet for ip auto
+lab: {name: t}
+nodes:
+  h1:
+    interfaces: [{network: a, ip: auto}]
+  h2:
+    interfaces: [{network: a, ip: auto}]
+  h3:
+    interfaces: [{network: a, ip: auto}]

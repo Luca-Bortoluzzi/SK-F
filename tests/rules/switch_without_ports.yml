@@ -1,0 +1,10 @@
+# One rule of the validator. The header says what the generator must report;
+# tests/test_rules.py checks it. 'valid' means no error at all.
+# expect: error: missing required key 'ports' in a node
+lab: {name: t}
+nodes:
+  sw1:
+    type: switch
+  pc1:
+    interfaces:
+      - {network: a, ip: 10.0.0.10/24}

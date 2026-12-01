@@ -1,0 +1,13 @@
+# One rule of the validator. The header says what the generator must report;
+# tests/test_rules.py checks it. 'valid' means no error at all.
+# expect: error: 'ports' is only for switches ('pc1' is a host)
+lab: {name: t}
+nodes:
+  pc1:
+    interfaces:
+      - {network: a, ip: 10.0.0.10/24}
+    ports:
+      - {connect: pc2}
+  pc2:
+    interfaces:
+      - {network: a, ip: 10.0.0.11/24}

@@ -14,8 +14,8 @@ repository root when you need an individual tool:
 | `python3 scripts/run_connection_tests.py --help` | Configure standalone measurements |
 | `python3 scripts/show_connection_results.py <csv>` | Read a connection report |
 | `python3 scripts/show_server_metrics.py <csv>` | Read a server report |
-| `python3 scripts/zombies_start.py --help` | Manage the separate manual agent workflow |
-| `python3 scripts/zombies_stop.py --help` | Stop load in the manual agent workflow |
+| `python3 scripts/zombies_start.py --help` | Copy and start the zombie agent on the zombie nodes |
+| `python3 scripts/zombies_stop.py --help` | Send STOP to every zombie; fails if one does not stop |
 | `bash scripts/del_lab.sh --help` | Delete selected generated labs |
 | `bash scripts/clear_results.sh --help` | Delete selected saved results and logs |
 | `python3 scripts/check.py` | Check syntax, entry points, example generation and simulator dry runs |

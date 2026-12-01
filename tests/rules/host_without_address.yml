@@ -1,0 +1,16 @@
+# One rule of the validator. The header says what the generator must report;
+# tests/test_rules.py checks it. 'valid' means no error at all.
+# expect: warning: host with no IP address on any interface
+lab: {name: t}
+nodes:
+  sw1:
+    type: switch
+    ports:
+      - {connect: pc1}
+      - {connect: pc2}
+  pc1:
+    interfaces:
+      - {switch: sw1}
+  pc2:
+    interfaces:
+      - {switch: sw1, ip: 10.0.0.11/24}
