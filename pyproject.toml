@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "skf"
+version = "1.1"
+description = "Simple Katharà Framework: design Katharà labs in YAML, generate them, run and measure experiments"
+readme = "README.md"
+license = {file = "LICENSE"}
+requires-python = ">=3.10"
+dependencies = ["PyYAML"]
+
+[project.optional-dependencies]
+plots = ["matplotlib"]
+# skf ui: the graphical editor (the page itself is prebuilt in src/skf/web/static)
+ui = ["fastapi>=0.100", "uvicorn>=0.23", "ruamel.yaml>=0.17"]
+
+[project.scripts]
+skf = "skf.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"skf.generator" = ["dictionary.yml"]
+"skf.web" = ["static/*", "static/assets/*"]

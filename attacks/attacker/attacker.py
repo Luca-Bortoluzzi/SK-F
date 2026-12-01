@@ -4,7 +4,7 @@ attacker.py - educational C2 controller for a Kathara lab.
 It sends a controlled load command to zombies that remains active until STOP.
 
 Uso nel container attacker:
-  python3 /hostlab/attacker/attacker.py <IP_VITTIMA> <PORTA> [workers_per_zombie] [delay_sec]
+  python3 /hostlab/attacker/attacker.py <TARGET_IP> <PORT> [workers_per_zombie] [delay_sec]
 """
 import os
 import socket
@@ -33,9 +33,9 @@ def bounded_int(value: str, default: int, minimum: int, maximum: int, label: str
     try:
         number = int(value)
     except ValueError:
-        raise ValueError(f"{label} deve essere un intero")
+        raise ValueError(f"{label} must be an integer")
     if number < minimum:
-        raise ValueError(f"{label} deve essere >= {minimum}")
+        raise ValueError(f"{label} must be >= {minimum}")
     if number > maximum:
         print(f"[WARN] {label} ridotto da {number} a {maximum} per mantenere il test controllato")
         number = maximum
@@ -48,9 +48,9 @@ def bounded_float(value: str, default: float, minimum: float, maximum: float, la
     try:
         number = float(value)
     except ValueError:
-        raise ValueError(f"{label} deve essere un numero")
+        raise ValueError(f"{label} must be a number")
     if number < minimum:
-        raise ValueError(f"{label} deve essere >= {minimum}")
+        raise ValueError(f"{label} must be >= {minimum}")
     if number > maximum:
         print(f"[WARN] {label} ridotto da {number} a {maximum} per mantenere il test controllato")
         number = maximum
@@ -73,7 +73,7 @@ def send_attack_command(zombie_ip: str, target_ip: str, target_port: int, worker
 
 def main() -> int:
     if len(sys.argv) < 3:
-        print("Uso: python3 /hostlab/attacker/attacker.py <IP_VITTIMA> <PORTA> [workers_per_zombie] [delay_sec]")
+        print("Usage: python3 /hostlab/attacker/attacker.py <TARGET_IP> <PORT> [workers_per_zombie] [delay_sec]")
         return 1
 
     target_ip = sys.argv[1]

@@ -2,30 +2,59 @@
 
 [Back to README](../README.md) · [Results](results.md) · [Troubleshooting](troubleshooting.md)
 
-Complete the [setup](../README.md#setup), activate the Python environment, and
-run commands from the repository root. Generate the selected lab with
-`python3 generate_lab.py <lab>` before invoking the simulator.
+Complete the [setup](../README.md#setup) and activate the Python environment.
+Run the examples from the repository root. With an editable installation, use
+`skf`; otherwise use `./skf`.
+
+`skf run <lab> --mode baseline|attack|full [options]` invokes
+`scripts/simulate.sh`, passing the experiment options along. `<lab>` may be a
+generated lab or a YAML configuration; the CLI generates a missing lab first.
+`skf results <generated-lab-name>` displays its saved reports afterwards.
+
+Without an experiment mode, `skf run <lab>` only starts the lab and works with
+all supplied topologies. An experiment additionally needs a server, an attacker
+and zombies, including in baseline mode.
+
+## Start a lab without an experiment
+
+```bash
+skf run client-router-server --no-terminals
+skf stop client-router-server
+```
+
+`--no-terminals` (alias `--noterminals`) suppresses node terminals. Omit it to
+use Katharà's terminal settings. A plain lab start does not run measurements or
+automatically clean up. `skf stop` retains generated files and saved results.
+
+The CLI searches for an existing generated lab first. To check whether a YAML
+file is newer than the generated `lab.conf`, pass its path explicitly. A warning
+does not regenerate the lab; use `skf generate <config> --force` after stopping
+it. Changes inside imported `files` directories are not detected by this check.
 
 ## Automated workflow
 
 ```bash
-./simulate.sh dos_lab full
-./simulate.sh dos_lab baseline
-./simulate.sh dos_lab attack
+skf run dos_lab --mode full
+skf run dos_lab --mode baseline
+skf run dos_lab --mode attack
 ```
 
-The syntax is `./simulate.sh [LAB] [full|baseline|attack] [options]`. `LAB` is a
-generated directory containing `lab.conf`, or a name under this repository's
-`labs/`. It is not a YAML filename. `--mode` is equivalent to the positional
-mode; `dos` is an alias for `attack`.
+For direct invocation, the syntax is
+`bash scripts/simulate.sh [LAB] [full|baseline|attack] [options]`.
+The root `./simulate.sh` forwards to this script. The direct simulator accepts
+a generated directory containing `lab.conf`, or a name under this repository's
+`labs/`; it does not accept YAML filenames or generate missing labs. `--mode`
+is equivalent to the positional mode; `dos` is an alias for `attack`.
 
 | Mode | Measurements |
 | --- | --- |
-| `full` (default) | Baseline, then measurements while starting the timed load |
+| `full` (direct simulator default) | Baseline, then measurements while starting the timed load |
 | `baseline` | Baseline only; the runner does not start load agents or dispatch an attack |
 | `attack` / `dos` | Load measurements only, stored with scenario name `dos` |
 
-The default lab is `mitigation`.
+The direct simulator defaults to lab `mitigation` and mode `full` (unless
+`SIM_MODE` is set). The CLI requires a lab argument and an experiment mode;
+`skf run mitigation` alone starts the lab without measurements.
 
 The simulator finds its nodes through the `roles` key of the YAML, which the
 generator writes to `roles.conf` in the lab folder:
@@ -42,11 +71,17 @@ In `dos_lab` the target is therefore `server`; in `mitigation` it is `proxy`,
 while the measured application server is still `server`. Command-line options
 override the roles.
 
+For `server`, `proxy` and `attacker`, the first matching node in `lab.conf`
+order is selected. For clients and zombies, all nodes with the corresponding
+role are selected. Name-based fallback applies when that role has no matches.
+
 For every mode, the simulator requires a server node with `service.py`, an
 attacker node with `attacker.py`, at least one zombie node with `zombie.py`, and
 client nodes. This also applies to baseline and dry-run modes.
-Nodes and addresses are read from `lab.conf` and the first `ip address add` line
-of each `.startup` file. Target IPs must match one of those first addresses.
+Nodes and addresses are read from `lab.conf` and the first `ip address add`
+command for an `ethN` interface in each `.startup` file. Target IPs must match
+one of those first addresses; secondary interfaces are not selectable by IP
+through the simulator.
 
 The runner:
 
@@ -120,7 +155,7 @@ To inspect a lab after a baseline, then reuse it for a load run:
 ```bash
 ./simulate.sh dos_lab baseline --keep-running
 ./simulate.sh dos_lab attack --no-start
-bash stop.sh labs/dos_lab
+bash scripts/stop.sh labs/dos_lab
 ```
 
 `--no-start` leaves the existing lab running on completion or failure, regardless
@@ -137,45 +172,53 @@ files in that directory may remain. Use automatic numbering for fresh runs.
 
 At startup, the simulator truncates `shared/server_metrics.csv` even when reusing
 a lab. An existing service keeps its in-memory counters, so clean lab starts are
-preferable when comparing independent runs. Run one experiment at a time: node
-container lookup selects the first matching node name across running containers,
-and run-number selection has no locking.
+preferable when comparing independent runs. Containers are looked up by the
+labels Katharà puts on them (`lab_hash`, `name`), which scopes discovery to the
+selected generated lab. Still run one experiment at a
+time on the same lab: run-number selection has no locking. Different generated
+directories with the same basename also share a results namespace.
 
 ## Standalone measurements
 
-`run_connection_tests.py` measures an already running service. It does not start
+`scripts/run_connection_tests.py` measures an already running service. It does not start
 the lab, server, proxy, load agents, or server resource sampler.
 
 Interactive mode prompts for the lab and measurement settings:
 
 ```bash
-python3 run_connection_tests.py --lab dos_lab
+python3 scripts/run_connection_tests.py --lab dos_lab
 ```
 
 For automation, supply `--non-interactive` and explicit settings (`--target` may
 be omitted when the lab declares a `server` or `proxy` role):
 
 ```bash
-python3 run_connection_tests.py --lab dos_lab --target server --port 9000 \
+python3 scripts/run_connection_tests.py --lab dos_lab --target server --port 9000 \
   --clients "pc_a1 pc_b1" --scenario baseline \
   --attempts 10 --timeout 3 --delay 1 --non-interactive
 ```
 
 This command requires a running `dos_lab`; one way to prepare it is
 `./simulate.sh dos_lab baseline --keep-running`. Stop it afterward with
-`bash stop.sh labs/dos_lab`.
+`bash scripts/stop.sh labs/dos_lab`.
 
 | Option | Standalone behavior |
 | --- | --- |
 | `--lab NAME_OR_PATH` | Select a generated lab; otherwise infer it from the current directory or `labs/`, prompting if necessary |
 | `--target NODE_OR_IP` | Node names are resolved from `.startup` files. If omitted, the node with role `proxy`, else the node with role `server`, from the lab's `roles.conf`; without either, required in noninteractive mode |
 | `--port N` | Required in noninteractive mode; interactive default 9000 |
-| `--clients LIST` | Space- or comma-separated names; otherwise the nodes with role `client`, else running `pc_*` containers, else the `pc_*` nodes of `lab.conf` |
+| `--clients LIST` | Space- or comma-separated names; otherwise the selected lab's nodes with role `client`, then its nodes named `pc_*` or `pc-*`. If no candidates are found, fall back to running `pc_*` names, then `pc_a pc_b pc_c` |
 | `--scenario NAME` | Output label, default `baseline`; use a simple filename-safe name |
 | `--attempts N`, `--timeout N`, `--delay N` | Defaults 10 rounds, 3 seconds, and 1 second |
 | `--simulation N` | Explicit positive number; default next available for this lab |
 | `--output-dir PATH` | Parent for `results/` and `logs/`; defaults to the current directory (advanced option, omitted from help) |
 | `--non-interactive` | Suppress prompts; otherwise prompts still appear even when options are supplied |
+
+Unlike the installed CLI, standalone lab-name discovery follows the current
+working directory. Run it from the repository root or pass an absolute lab
+path. With a selected lab, only containers belonging to that lab are measured,
+including when client names came from the fallback. Without a selected lab,
+container lookup matches node names across running containers.
 
 All selected clients run concurrently within each round. The next round starts
 after the previous one completes and the delay has elapsed. Missing containers
@@ -231,20 +274,32 @@ proxy. Keep the YAML service/proxy ports and the measurement port consistent.
 
 ## Stop and remove generated data
 
-`bash stop.sh labs/dos_lab` runs `kathara lclean` in that directory. It removes
+`bash scripts/stop.sh labs/dos_lab` runs `kathara lclean` in that directory. It removes
 the lab containers while retaining the generated directory and saved results.
-`start.sh` and `stop.sh` take directory paths; they do not resolve configuration
+`scripts/start.sh` and `scripts/stop.sh` take directory paths; they do not resolve configuration
 names automatically.
 
-After stopping a lab, `bash del_lab.sh labs/dos_lab` deletes the supplied
-directory using `sudo rm -rf`. The argument is not restricted to `labs/`, so check
-it before running. `bash del_lab.sh all` removes non-hidden entries under the
-current directory's `labs/`; it does not stop containers first.
+`./scripts/del_lab.sh` deletes generated labs, and `./scripts/clear_results.sh` deletes saved
+measurements. Both work only inside this repository, list what they will delete
+and ask for confirmation; `--yes` skips the question (required without a
+terminal). Neither uses `sudo`.
 
-`bash clear_results.sh` recursively removes **both `results/` and `logs/`** under
-the current working directory. It has no selection or confirmation step. Export
-any measurements you want to keep before using these removal helpers.
+| Command | Deletes |
+| --- | --- |
+| `./scripts/del_lab.sh dos_lab` | `labs/dos_lab` (a name or a path; several at once) |
+| `./scripts/del_lab.sh --all` | every lab under `labs/` |
+| `./scripts/clear_results.sh dos_lab` | `results/dos_lab` and `logs/dos_lab` |
+| `./scripts/clear_results.sh --all` | the whole `results/` and `logs/` folders |
 
-`labs/`, `results/` and `logs/` are listed in `.gitignore`: generated labs and
-measurements are never committed. Copy results elsewhere to keep them under
-version control.
+`scripts/del_lab.sh` refuses a folder outside `labs/` or without `lab.conf`.
+When `kathara` is available, it also refuses a lab whose stopped state cannot
+be confirmed with `kathara linfo`; without that executable, this runtime check
+is skipped. Stop the lab first with `skf stop <lab>` or
+`bash scripts/stop.sh <lab-directory>`. If some files cannot be removed, for example files created by a
+container as another user, it says so and leaves the removal to you.
+`scripts/clear_results.sh` accepts only lab names, never paths. Copy the measurements
+you want to keep before using these helpers.
+
+The root `labs/`, `results/` and `logs/` folders are listed in `.gitignore` and
+excluded from normal Git additions. Custom output directories are outside the
+scope of these cleanup helpers and may need their own ignore rules.

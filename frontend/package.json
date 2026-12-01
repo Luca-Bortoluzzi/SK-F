@@ -1,0 +1,26 @@
+{
+  "name": "skf-editor",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Graphical editor for SK-F labs, served by `skf ui`",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "5.3.0",
+    "@fontsource/jetbrains-mono": "5.3.0",
+    "@xyflow/react": "12.12.1",
+    "react": "19.2.9",
+    "react-dom": "19.2.9"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.6",
+    "@vitejs/plugin-react": "6.3.0",
+    "typescript": "6.0.3",
+    "vite": "8.3.8"
+  }
+}

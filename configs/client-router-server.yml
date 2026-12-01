@@ -1,5 +1,6 @@
-# Placeholder: the topology is not written yet, so validation fails on purpose
-# ("nodes" needs at least one node).
+# The smallest client/server lab: a client LAN and a DMZ joined by one router.
+# The router needs no routing protocol: both networks are directly connected.
+# The server runs the TCP service from server/ (next to this file).
 lab:
   name: client-router-server
   description: Simple topology with a LAN and DMZ
@@ -8,4 +9,26 @@ lab:
   email: luca.bortoluzzi921@edu.unito.it
   web: http://www.kathara.org/
 
-nodes: {}
+nodes:
+  client:
+    interfaces:
+      - network: lan
+        ip: 10.0.1.10/24
+    roles: [client]
+
+  router:
+    type: router
+    interfaces:
+      - network: lan
+        ip: 10.0.1.1/24
+      - network: dmz
+        ip: 10.0.2.1/24
+
+  server:
+    interfaces:
+      - network: dmz
+        ip: 10.0.2.10/24
+    files: server/
+    startup:
+      - python3 /hostlab/server/service.py > /tmp/service.log 2>&1 &
+    roles: [server]

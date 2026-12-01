@@ -1,0 +1,363 @@
+# SK-F syntax dictionary
+#
+# Every key that may appear in a lab file is listed here; any other key is an
+# error. This file is data: loader.py reads it, Lexer.py uses it to check
+# words and literals, Parser.py uses it to check where each key may appear and
+# which values it accepts.
+#
+#   types     value types. "kind" selects the recognizer implemented in Lexer.py;
+#             "keywords" lists words accepted besides the kind (e.g. auto).
+#   sections  mappings with a closed set of keys. Each key has exactly one of:
+#               type: <type>              a single value
+#               list: <type or section>   a list of values or sections
+#               map: <type or section>    user-chosen names -> values or sections
+#               section: <section>        a nested section
+#             and optionally: required, default, min (list/map length),
+#             only, description. "only" (node keys) lists the node types the
+#             key belongs to; on those types "required" applies, on the others
+#             the key is an error.
+#             A key repeated in this file is an error, as in a lab file.
+#   legacy    keys of the previous syntax, with what replaces them.
+#   settings  constants used by the parser and the translator.
+
+types:
+  name:
+    kind: string
+    pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]*$'
+    description: a name made of letters, digits, '_', '.', '-', starting with a letter or digit
+  cidr:
+    kind: ipv4_interface
+    description: an IPv4 address with prefix, e.g. 10.0.1.10/24
+  interface_ip:
+    kind: ipv4_interface
+    keywords: [auto]
+    description: an IPv4 address with prefix, e.g. 10.0.1.10/24, or auto
+  ip:
+    kind: ipv4_address
+    description: an IPv4 address without prefix, e.g. 10.0.1.1
+  subnet:
+    kind: ipv4_network
+    description: a network with prefix and no host bits, e.g. 10.0.1.0/24
+  asn:
+    kind: integer
+    min: 1
+    max: 4294967295
+    description: an AS number from 1 to 4294967295
+  area:
+    kind: ospf_area
+    description: an OSPF area, as an integer (0, 10) or in dotted notation (0.0.0.10)
+  area_type:
+    kind: string
+    enum: [normal, stub, totally_stub, nssa]
+    description: an OSPF area type (normal, stub, totally_stub or nssa)
+  node_type:
+    kind: string
+    enum: [host, router, switch]
+    description: host, router or switch
+  path:
+    kind: relative_path
+    description: a path relative to the YAML file, e.g. server/
+  text:
+    kind: string
+    description: text (put numbers in quotes, e.g. "2.0")
+  bool:
+    kind: boolean
+    description: true or false
+  number:
+    kind: number
+    min_exclusive: 0
+    description: a positive number, e.g. 0.5
+  count:
+    kind: integer
+    min: 0
+    description: a non-negative integer
+
+sections:
+  root:
+    description: the lab file
+    keys:
+      lab:
+        section: lab
+        required: true
+        description: lab data, written to the LAB_* lines of lab.conf
+      nodes:
+        map: node
+        min: 1
+        required: true
+        description: the devices of the lab, by name
+      capture:
+        section: capture
+        description: Wireshark node connected to some networks
+      addressing:
+        section: addressing
+        description: subnets for the interfaces with ip auto
+
+  addressing:
+    description: the addressing section
+    keys:
+      subnets:
+        map: subnet
+        description: "subnet of a network, by network name; its interfaces may use ip: auto"
+      point_to_point:
+        type: subnet
+        description: "pool split into /30 subnets for networks of two interfaces with ip: auto and no subnet"
+
+  lab:
+    description: the lab section
+    keys:
+      name:
+        type: name
+        required: true
+        description: "lab name and name of the generated folder"
+      description:
+        type: text
+        description: "LAB_DESCRIPTION"
+      version:
+        type: text
+        description: "LAB_VERSION"
+      author:
+        type: text
+        description: "LAB_AUTHOR"
+      email:
+        type: text
+        description: "LAB_EMAIL"
+      web:
+        type: text
+        description: "LAB_WEB"
+
+  capture:
+    description: the capture section
+    keys:
+      networks:
+        list: name
+        min: 1
+        required: true
+        description: "networks the Wireshark node is connected to"
+
+  node:
+    description: a node
+    keys:
+      type:
+        type: node_type
+        default: host
+        description: "router enables IP forwarding and FRR; switch makes a switch with spanning tree"
+      interfaces:
+        list: interface
+        min: 1
+        required: true
+        only: [host, router]
+        description: "interfaces; the first is eth0, the second eth1, and so on"
+      ports:
+        list: switch_port
+        min: 1
+        required: true
+        only: [switch]
+        description: "ports of the switch, in order: the first is eth0, the second eth1, and so on"
+      stp:
+        type: bool
+        default: true
+        only: [switch]
+        description: "spanning tree (802.1D) on the switch"
+      image:
+        type: text
+        description: "Docker image (default from settings.images)"
+      gateway:
+        type: ip
+        only: [host, router]
+        description: "default route; derived when the LAN has a single router"
+      routes:
+        list: route
+        only: [host, router]
+        description: "static routes"
+      files:
+        type: path
+        description: "folder copied into the root of the container"
+      startup:
+        list: text
+        description: "commands run at startup, after the network is configured"
+      roles:
+        list: name
+        only: [host, router]
+        description: "roles read by the measurement tools, e.g. [server]"
+      kathara:
+        section: kathara
+        description: "native Katharà machine options for lab.conf"
+      ospf:
+        section: ospf
+        only: [router]
+        description: "OSPF: router ID and the areas the router belongs to"
+      rip:
+        section: rip
+        only: [router]
+        description: "RIP version 2: the networks where it runs"
+      bgp:
+        section: bgp
+        only: [router]
+        description: "BGP: AS number, router ID, neighbors and announced networks"
+      frr_config:
+        type: text
+        only: [router]
+        description: "hand-written frr.conf that replaces the generated one"
+
+  interface:
+    description: an interface
+    keys:
+      network:
+        type: name
+        description: "collision domain (LAN or direct link) the interface is connected to; or use switch"
+      switch:
+        type: name
+        description: "switch the interface is cabled to"
+      ip:
+        type: interface_ip
+        description: "address and prefix, or auto to take one from the network's subnet; without ip the interface is connected but not configured"
+
+  switch_port:
+    description: a switch port
+    keys:
+      connect:
+        type: name
+        required: true
+        description: "node at the other end of the cable: host, router or switch"
+
+  ospf:
+    description: the ospf section
+    keys:
+      router_id:
+        type: ip
+        required: true
+        description: "OSPF router ID, unique among the OSPF routers"
+      areas:
+        list: ospf_area
+        min: 1
+        required: true
+        description: "the areas the router belongs to"
+
+  ospf_area:
+    description: an OSPF area
+    keys:
+      id:
+        type: area
+        required: true
+        description: "area ID: an integer (0, 10) or dotted notation (0.0.0.10)"
+      type:
+        type: area_type
+        default: normal
+        description: "normal, stub, totally_stub or nssa; every router of the area must declare the same type"
+      networks:
+        list: name
+        min: 1
+        required: true
+        description: "networks of the router in this area; OSPF runs on those interfaces"
+
+  rip:
+    description: the rip section
+    keys:
+      networks:
+        list: name
+        min: 1
+        required: true
+        description: "networks of the router where RIP runs"
+
+  bgp:
+    description: the bgp section
+    keys:
+      asn:
+        type: asn
+        required: true
+        description: "AS number of the router"
+      router_id:
+        type: ip
+        required: true
+        description: "BGP router ID; iBGP sessions over OSPF use it as source address"
+      neighbors:
+        list: name
+        min: 1
+        description: "BGP neighbors generated by SK-F, by node name; same asn = iBGP, different asn = eBGP"
+      peers:
+        list: bgp_peer
+        min: 1
+        description: "BGP peers not generated by SK-F (frr_config routers, outside the lab), by address and AS"
+      networks:
+        list: name
+        description: "networks announced in BGP, by name"
+
+  bgp_peer:
+    description: a BGP peer
+    keys:
+      ip:
+        type: ip
+        required: true
+        description: "address of the peer, in a subnet of the router"
+      asn:
+        type: asn
+        required: true
+        description: "AS number of the peer"
+      description:
+        type: text
+        description: "label written as the neighbor description in frr.conf"
+
+  route:
+    description: a static route
+    keys:
+      to:
+        type: subnet
+        required: true
+        description: "destination network"
+      via:
+        type: ip
+        required: true
+        description: "next hop"
+
+  kathara:
+    description: the kathara section
+    keys:
+      mem:
+        type: text
+        description: "memory limit, e.g. 256m"
+      cpus:
+        type: number
+        description: "CPU limit, e.g. 0.5"
+      ipv6:
+        type: bool
+        description: "enable IPv6 in the container"
+      sysctl:
+        list: text
+        description: "kernel parameters, e.g. net.ipv4.tcp_syncookies=1"
+      env:
+        list: text
+        description: "environment variables, e.g. MODE=test"
+      ports:
+        list: text
+        description: 'ports exposed on the host, e.g. "8080:80/tcp"'
+      bridged:
+        type: bool
+        description: "also connect the node to the host network"
+      num_terms:
+        type: count
+        description: "terminals opened at startup"
+
+legacy:
+  lab_name: "use lab.name"
+  metadata: "use lab.description, lab.version, lab.author, lab.email, lab.web"
+  wireshark: "use capture.networks"
+  default_gateway: "use gateway, or omit it when the LAN has a single router"
+  commands: "use startup"
+  frr: "use the ospf, rip and bgp sections of the router; frr.config is now frr_config"
+  routing: "use the ospf, rip and bgp sections of the router"
+  area: "list the network under ospf.areas of the router"
+  ospf_area: "list the network under ospf.areas of the router"
+  services: "removed: start services with files and startup"
+  simulation: "removed: pass the target to simulate.sh"
+  connection_tests: "removed: pass clients and target to the measurement tools"
+  forwarding: "removed: routers always forward"
+
+settings:
+  images:
+    host: kathara/base
+    router: kathara/frr
+    switch: kathara/base
+  capture:
+    node: wireshark
+    image: lscr.io/linuxserver/wireshark
+    port: "3000:3000/tcp"

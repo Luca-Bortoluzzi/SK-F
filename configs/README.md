@@ -6,6 +6,17 @@ Generate a configuration by its filename stem, or pass the YAML path explicitly.
 The directory created under `labs/` uses the **`lab.name` inside the YAML**, which
 can differ from the filename.
 
+```bash
+skf validate configs/client-router-server.yml
+skf generate client-router-server
+skf run client-router-server --no-terminals
+skf stop client-router-server
+```
+
+These commands assume the editable installation described in [setup](../README.md#setup).
+Without it, use `./skf` from the repository root. `skf run <config>` can also
+generate a missing lab automatically.
+
 | Configuration argument | Generated lab name | Nodes | Purpose and current status |
 | --- | --- | ---: | --- |
 | `Test1` | `test` | 3 | Two hosts and one router. A small starting point for generation and connectivity. The description mentioning 2,000 nodes does not describe the actual topology. |
@@ -13,15 +24,17 @@ can differ from the filename.
 | `multi_AS` | `multi-AS` | 8 | Four hosts and four eBGP routers in AS 65001–65004. Use for routing experiments. |
 | `dos_lab` | `dos_lab` | 18 | Eight clients, five OSPF routers, an attacker, three zombies, and a directly reachable server. Use with `simulate.sh`. |
 | `mitigation` | `mitigation` | 19 | The load-test topology with a public TCP proxy and a private backend server. The simulator targets the node with role `proxy`. |
-| `client-router-server` | No valid lab generated | — | Unfinished placeholder: `nodes` is empty, so validation fails. |
+| `client-router-server` | `client-router-server` | 3 | The smallest client/server lab: a client LAN and a DMZ joined by one router with no routing protocol; the server runs the TCP service. |
 
-The five populated configurations pass the current semantic validator. This
+All six configurations pass the current semantic validator. This
 checks declarations; it does not establish runtime reachability or start services.
 `simulate.sh`, including its baseline mode, requires an attacker, at least one
 zombie node, and their scripts, so it is intended for `dos_lab` and `mitigation`.
 Those labs declare `roles` (`server`, `proxy`, `attacker`, `zombie`) so the
 simulator finds each node.
-Use Katharà and `run_connection_tests.py` separately for other topologies.
+Use `skf run <config>` without an experiment mode to start other topologies.
+When they provide the TCP service, measure it with
+`python3 scripts/run_connection_tests.py --lab <generated-lab-name>`.
 
 ## Node files
 

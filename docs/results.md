@@ -30,23 +30,44 @@ Baseline-only and attack-only runs contain only their requested connection CSV.
 contain only a header if no Docker sample was collected. Standalone connection
 tests produce the connection CSVs and logs, not these two server metrics files.
 
-The simulator anchors `results/` and `logs/` to the repository containing
-`simulate.sh`; both folders are listed in `.gitignore`. Standalone tests default to the current working directory unless
-`--output-dir` is set. The generated lab directory's basename determines the
+The simulator anchors `results/` and `logs/` to the repository root, one level
+above `scripts/simulate.sh`; both folders are listed in `.gitignore`.
+Standalone tests default to the current working directory unless `--output-dir`
+is set. The generated lab directory's basename determines the
 result subdirectory; different paths with the same basename share that namespace.
 
 ## Display reports and plots
 
+With an editable installation, use the main CLI (or `./skf` from the checkout):
+
 ```bash
-python3 show_connection_results.py results/dos_lab/simulation_0001/connection_results_baseline.csv
-python3 show_connection_results.py results/dos_lab/simulation_0001/connection_results_dos.csv --plot
-python3 show_server_metrics.py results/dos_lab/simulation_0001/server_metrics.csv \
+skf results
+skf results dos_lab --list
+skf results dos_lab
+skf results dos_lab --simulation 1 --plot
+```
+
+Without a lab argument, this lists labs with saved results. With a lab name,
+it reads the highest-numbered `simulation_<number>` directory by default, or
+the one selected by `--simulation`. It prints all connection scenarios in that
+run and any available server report, including container samples when present.
+Use the generated lab name (`test`, `Test1_multi_area`, `multi-AS`, etc.), not
+the YAML filename. The CLI reads the repository's `results/`; for results saved
+elsewhere, pass their CSV paths to the direct tools.
+
+From the repository root, individual reports can be opened with:
+
+```bash
+python3 scripts/show_connection_results.py results/dos_lab/simulation_0001/connection_results_baseline.csv
+python3 scripts/show_connection_results.py results/dos_lab/simulation_0001/connection_results_dos.csv --plot
+python3 scripts/show_server_metrics.py results/dos_lab/simulation_0001/server_metrics.csv \
   --container results/dos_lab/simulation_0001/server_container_metrics.csv
 ```
 
-Without a CSV argument, `show_connection_results.py` recursively selects the
+Without a CSV argument, `scripts/show_connection_results.py` recursively selects the
 most recently modified `connection_results_*.csv` under the current directory's
-`results/`. This may belong to another lab. Use an explicit path for comparisons.
+`results/`. This differs from the CLI's lab-scoped, numeric selection and may
+belong to another lab. Use an explicit path for comparisons.
 
 Connection reports include availability, timeouts, experiment duration, latency
 distributions (mean, median, p95, minimum, maximum), per-client summaries, and
@@ -56,7 +77,7 @@ plus application availability by round. Matplotlib is only needed for plots.
 `--plot-output PATH` changes the PNG destination when used with `--plot`:
 
 ```bash
-python3 show_connection_results.py results/dos_lab/simulation_0001/connection_results_dos.csv \
+python3 scripts/show_connection_results.py results/dos_lab/simulation_0001/connection_results_dos.csv \
   --plot --plot-output /tmp/dos-metrics.png
 ```
 
@@ -145,7 +166,7 @@ alongside backend metrics.
 is a human-readable usage/limit string. Sampling pauses for about a second after
 each Docker call, so the interval includes the call's own runtime.
 
-`show_server_metrics.py --container ...` reports mean/maximum CPU and memory
+`scripts/show_server_metrics.py --container ...` reports mean/maximum CPU and memory
 percentages and maximum PID count by scenario. The sampler follows `--server`,
 so the default mitigation run samples the backend, not the proxy. It is active
 during measurement phases, not throughout the entire lab lifetime.

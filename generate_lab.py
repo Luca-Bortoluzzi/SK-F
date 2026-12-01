@@ -2,8 +2,11 @@
 """Command-line wrapper for the Kathara lab generator."""
 
 import sys
+from pathlib import Path
 
-from src_gen_lab.gen_lab import main
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+
+from skf.generator.gen_lab import main
 
 if __name__ == "__main__":
     sys.exit(main())

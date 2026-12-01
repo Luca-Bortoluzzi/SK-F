@@ -3,34 +3,51 @@
 [Back to README](../README.md) · [Example catalog](../configs/README.md)
 
 An SK-F file describes a Katharà lab in YAML with a closed vocabulary: every
-allowed key is listed in [`src_gen_lab/dictionary.yml`](../src_gen_lab/dictionary.yml)
+allowed key is listed in [`src/skf/generator/dictionary.yml`](../src/skf/generator/dictionary.yml)
 and summarized here. Any other key is an error.
 
 ## Generate or validate a lab
 
+Commands below assume an editable installation; otherwise use `./skf` from
+the repository root. See [setup](../README.md#setup).
+
 ```bash
-python3 generate_lab.py Test1 --validate-only
-python3 generate_lab.py configs/Test1.yml
+skf validate Test1
+skf generate configs/Test1.yml
 ```
 
 The argument is a YAML path or a configuration name, searched as `<name>.yml`
 then `<name>.yaml` under `configs/`. Output goes to `labs/<lab.name>/`.
+`skf generate` takes the options below. To check a file without generating it,
+use `skf validate`, which accepts the lab argument and `--config-dir`.
+`python3 scripts/generate_lab.py` and the root `python3 generate_lab.py`
+compatibility launcher additionally accept `--validate-only`; their `configs`
+and `labs` defaults are relative to the current directory. The `skf` defaults
+are anchored to this checkout. Explicit relative paths are relative to the
+current working directory for both interfaces.
 
 | Option | Behavior |
 | --- | --- |
 | `--config-dir PATH` | Where configuration names are looked up; default `configs` |
 | `--output-dir PATH`, `-o PATH` | Parent directory of the generated lab; default `labs` |
-| `--validate-only` | Check the file and stop |
 | `--force` (alias `--clean`) | Replace an existing lab folder |
 | `--capture SELECTION` (alias `--wireshark-networks`) | Capture networks, overriding the `capture` section: names separated by commas, `node:<name>`, `all`, or `none` |
-| `--zombies manual` | Write `zombies.txt` for the C2 node from `--zombies-ips` |
-| `--zombies-node NODE` | Node receiving `zombies.txt`; default the node with role `attacker` |
+| `--zombies manual\|disabled` | Write `zombies.txt` from `--zombies-ips`, or leave imported files unchanged (default: `disabled`) |
+| `--zombies-node NODE` | Node receiving `zombies.txt`; otherwise first node with role `attacker`, then first name containing `attacker` |
 | `--zombies-ips LIST` | Zombie addresses, separated by commas or spaces |
 
-The lab is generated in a temporary folder and swapped in only when complete, so
-a failure never leaves a partial lab. Replacing a lab removes its `shared/`
-files; results saved by the tools live outside the lab folder. Stop a running
-lab before regenerating it.
+The generator writes the new lab into a hidden folder beside the destination
+(`.<lab.name>.<random>.new`) and swaps it in only when it is complete. The
+existing lab is first moved aside to `.<lab.name>.<random>.old`; if moving the
+new one into place fails, the old one is put back. It is deleted only after the
+swap succeeds. A failure at any step leaves either the old lab or the new one,
+never a mix. Generations of the same lab, from `skf generate` or from
+`skf ui`, wait for each other through a lock file, `labs/.<lab.name>.lock`. A
+process killed during a generation can leave a hidden `.new` or `.old` folder
+in `labs/`; it is never used and can be deleted.
+
+Replacing a lab removes its `shared/` files. The default experiment results
+live outside the lab folder. Stop a running lab before regenerating it.
 
 ## Principles
 
@@ -73,11 +90,13 @@ together. Interface order gives `eth0`, `eth1`, and so on.
 | --- | --- | --- |
 | `name` | letter or digit first, then letters, digits, `_`, `.`, `-` | `r1`, `lan_a` |
 | `cidr` | IPv4 address/prefix | `10.0.1.10/24` |
+| `interface_ip` | IPv4 address/prefix or `auto` | `10.0.1.10/24`, `auto` |
 | `ip` | IPv4 address without prefix | `10.0.1.1` |
 | `subnet` | network/prefix, no host bits | `10.0.1.0/24` |
 | `asn` | integer 1–4294967295 | `65001` |
 | `area` | integer or dotted notation | `0`, `10`, `0.0.0.10` |
 | `area_type` | `normal`, `stub`, `totally_stub`, `nssa` | `stub` |
+| `node_type` | `host`, `router` or `switch` | `router` |
 | `path` | path relative to the YAML file | `server/` |
 | `text` | string; quote numbers | `"2.0"` |
 | `bool` | `true` or `false` | `true` |
@@ -89,7 +108,7 @@ would read as numbers: `version: "2.0"`, not `version: 2.0`.
 
 ## Lists
 
-Thirteen keys are always lists, even with a single element: `[ ... ]` in the
+Fourteen keys are always lists, even with a single element: `[ ... ]` in the
 compact form, or one `-` per element in the extended form. A single element
 written without the list is an error (`expected a list`); for example
 `startup: python3 /service.py &` must be `startup: [python3 /service.py &]` or:
@@ -107,6 +126,7 @@ Lists of sections: each element has its own keys, so the compact form is
 | `interfaces` | `interfaces: [{network: lan_a, ip: 10.10.1.10/24}]` |
 | `routes` | `routes: [{to: 10.5.0.0/16, via: 10.0.1.1}]` |
 | `ospf.areas` | `areas: [{id: 0, networks: [a_core]}]` |
+| `bgp.peers` | `peers: [{ip: 10.0.255.6, asn: 65099}]` |
 
 Lists of values: each element is a name or a text.
 
@@ -121,11 +141,13 @@ Lists of values: each element is a name or a text.
 | `bgp.networks` | `networks: [lan_a]` |
 | `kathara.sysctl`, `kathara.env`, `kathara.ports` | `ports: ["8080:80/tcp"]` |
 
-Every other key takes a single value or a section, never a list.
+Other keys take scalar values, sections or named mappings (`nodes` and
+`addressing.subnets`), never a list.
 
 ## Sections
 
-The file has two required sections, `lab` and `nodes`, and an optional `capture`.
+The file has two required sections, `lab` and `nodes`, and two optional ones,
+`capture` and `addressing`.
 
 **`lab`**: `name` (required, `name`; also the output folder), `description`,
 `version`, `author`, `email`, `web` (all `text`, written to the `LAB_*` lines of
@@ -133,21 +155,73 @@ The file has two required sections, `lab` and `nodes`, and an optional `capture`
 
 **`capture`**: `networks` (required, list of `name`): the generator adds a
 Wireshark node attached to those networks and publishes its GUI on
-`http://localhost:3000`. Without the section there is no capture. `--capture`
-overrides it. Do not name a node `wireshark` when capturing.
+`http://localhost:3000`. In Wireshark the first network is
+`eth0`, the second `eth1`, and so on; the generator prints this mapping. The
+web desktop becomes available after the image has finished starting; startup
+time and login behavior depend on the image. Without the section there is
+no capture. `--capture` overrides it. Do not name a node `wireshark` when
+capturing.
+
+**`addressing`**: subnets for the interfaces written with `ip: auto`.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `subnets` | map of network name → `subnet` | the subnet of a network; its interfaces may use `ip: auto` |
+| `point_to_point` | `subnet` | pool split into `/30` subnets, for networks of exactly two interfaces with `ip: auto` and no subnet |
+
+An interface with `ip: auto` gets its address from its network's subnet, which
+is, in order: the one under `addressing.subnets`, the one of an interface of the
+same network with an explicit `ip`, or the next free `/30` of
+`addressing.point_to_point` (only for a network of two interfaces). Inside the
+subnet, routers take the first free addresses in file order (`.1`, `.2`, ...);
+hosts start from the tenth address (`.10` in a `/24`) when there is room,
+otherwise right after the routers. Explicit addresses are never reused.
+
+```yaml
+lab:
+  name: auto_example
+
+addressing:
+  point_to_point: 10.0.255.0/24
+  subnets:
+    lan_a: 10.10.1.0/24
+
+nodes:
+  pc_a1:
+    interfaces: [{network: lan_a, ip: auto}]     # 10.10.1.10/24
+  r1:
+    type: router
+    interfaces:
+      - {network: lan_a, ip: auto}               # 10.10.1.1/24
+      - {network: r1_r2, ip: auto}               # 10.0.255.1/30, from the pool
+    routes: [{to: 10.10.2.0/24, via: 10.0.255.2}]
+  r2:
+    type: router
+    interfaces:
+      - {network: r1_r2, ip: auto}               # 10.0.255.2/30
+      - {network: lan_b, ip: auto}               # 10.10.2.1/24, subnet from pc_b
+    routes: [{to: 10.10.1.0/24, via: 10.0.255.1}]
+  pc_b:
+    interfaces: [{network: lan_b, ip: 10.10.2.10/24}]
+```
+
+The generated addresses appear in the `.startup` files; the generator does not
+rewrite the YAML.
 
 ### Node
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `type` | `host` \| `router` | `host` | `router` enables IP forwarding and FRR |
-| `interfaces` | list of interfaces | required | at least one |
-| `image` | `text` | `kathara/base` for hosts, `kathara/frr` for routers | Docker image |
-| `gateway` | `ip` | derived when the LAN has a single router | default route |
-| `routes` | list of `{to: subnet, via: ip}` | none | static routes |
+| `type` | `host` \| `router` \| `switch` | `host` | `router` enables IP forwarding and FRR; `switch` makes a switch with spanning tree |
+| `interfaces` | list of interfaces | required | hosts and routers: at least one |
+| `ports` | list of ports | required | switches only, see [Switches](#switches) |
+| `stp` | `bool` | `true` | switches only: spanning tree (802.1D) |
+| `image` | `text` | `kathara/base` for hosts and switches, `kathara/frr` for routers | Docker image |
+| `gateway` | `ip` | derived when the LAN has a single router | hosts and routers: default route |
+| `routes` | list of `{to: subnet, via: ip}` | none | hosts and routers: static routes |
 | `files` | `path` | none | folder copied into the root of the container |
 | `startup` | list of `text` | none | commands run at startup, after the network |
-| `roles` | list of `name` | none | roles for the measurement tools, written to `roles.conf`: `server`, `proxy`, `attacker`, `zombie`, `client` |
+| `roles` | list of `name` | none | hosts and routers: roles for the measurement tools, written to `roles.conf`: `server`, `proxy`, `attacker`, `zombie`, `client` |
 | `kathara` | section | none | native machine options, below |
 | `ospf` | section | none | routers only, see [OSPF](#ospf) |
 | `rip` | section | none | routers only, see [RIP](#rip) |
@@ -180,8 +254,9 @@ long-running commands with `&` so startup can finish.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `network` | `name` | required | collision domain |
-| `ip` | `cidr` | none | without `ip` the interface is connected but not configured |
+| `network` | `name` | `network` or `switch` | collision domain: a LAN or a direct link |
+| `switch` | `name` | `network` or `switch` | switch the interface is cabled to |
+| `ip` | `cidr` or `auto` | none | address and prefix, or `auto` to take one from the network's subnet (see `addressing`); without `ip` the interface is connected but not configured |
 
 `interfaces` is always a list, even with a single interface: the position in the
 list gives the name (`eth0`, `eth1`, ...), and a second interface is added
@@ -203,11 +278,77 @@ In the compact form `[ ... ]` is the list and `{ ... }` one interface; in the
 extended form each `-` starts an interface. A single interface written without
 the list (`interfaces: {network: lan_a, ...}`) is an error: one form per concept.
 
+## Switches
+
+A switch is a node with `type: switch`: in the lab it becomes a machine whose
+ports form a Linux bridge, like a real switch. Spanning tree (802.1D) is on
+unless `stp: false`. Each port is a cable to one node, written on the switch
+side; a node cabled to the switch says `switch:` on its interface, plus its
+address. A switch has no address of its own.
+
+| Port key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `connect` | `name` | required | node at the other end of the cable: host, router or switch |
+
+```yaml
+lab:
+  name: switch_example
+
+addressing:
+  subnets:
+    sw1: 10.0.1.0/24                               # the network of sw1
+
+nodes:
+  sw1:
+    type: switch                                   # stp: true
+    ports:
+      - {connect: pc1}                             # eth0
+      - {connect: pc2}                             # eth1
+      - {connect: r1}                              # eth2
+  pc1:
+    interfaces:
+      - {switch: sw1, ip: auto}                    # 10.0.1.10/24, gateway 10.0.1.1
+  pc2:
+    interfaces:
+      - {switch: sw1, ip: auto}                    # 10.0.1.11/24
+  r1:
+    type: router
+    interfaces:
+      - {switch: sw1, ip: auto}                    # 10.0.1.1/24
+      - {network: lan_b, ip: 10.0.2.1/24}
+```
+
+**The network of a switch** is named after the switch: its subnet goes under
+`addressing.subnets.<switch>`, and OSPF, RIP and BGP list it by that name
+(`networks: [sw1]`). `ip: auto` and the derived gateway work as on a LAN.
+Switches cabled to each other make a single network, which any of their names
+refers to; declare its subnet once, under one of them.
+
+**Cables.** When a node has several cables to the same switch, the first port
+that connects it pairs with its first interface on that switch, and so on; two
+switches pair their ports the same way. Each cable becomes a Katharà collision
+domain named `<switch>_eth<port>` (for a cable between two switches, after the
+first switch in the file). A network of the file may not take one of these
+names, nor a switch's name.
+
+**Spanning tree.** At startup the ports of a switch stay blocked while spanning
+tree listens and learns, about 30 seconds, as on a real switch; with cables in
+a loop, it then blocks one of them. `skf run` (and `skf run --mode ...`)
+waits until no port is still converging before returning or measuring. Routing
+protocols start talking only once the switch forwards: OSPF adjacencies on a
+switch's network form some seconds later. A loop of switches where some run
+without spanning tree is reported as a warning: frames circle forever (a
+broadcast storm), which an experiment may want.
+
+Capturing the network of a switch with Wireshark is not supported yet. VLANs
+are not available yet: every port of a switch is on its one network.
+
 ## Routing
 
 A router runs a protocol when it has the protocol's section: `ospf`, `rip`,
-`bgp`. Each section says explicitly where the protocol runs; networks are
-referred to by name, and the router must have an addressed interface on them.
+`bgp`. OSPF and RIP networks name collision domains on which the router must
+have an addressed interface. BGP uses neighbors or peers for its sessions;
+its announced networks can also be reached through another router.
 
 ### OSPF
 
@@ -245,7 +386,9 @@ r2:
 ```
 
 `r2` is an area border router between areas 0, 10 and 20. Every router of an
-area must declare the same type: FRR needs it on all of them. Interfaces whose
+area must declare the same type: FRR needs it on all of them. In an OSPF domain
+with several areas, every area must touch area 0 through a router; a domain with
+a single area (for example only area 10) needs no backbone. Interfaces whose
 network is not listed do not run OSPF.
 
 ### RIP
@@ -265,8 +408,25 @@ rip:
 | --- | --- | --- | --- |
 | `asn` | `asn` | yes | AS number of the router |
 | `router_id` | `ip` | yes | BGP router ID, unique among the BGP routers |
-| `neighbors` | list of node names | yes | BGP neighbors; every session is declared on both routers |
+| `neighbors` | list of node names | one of the two | BGP neighbors generated by SK-F; every session is declared on both routers |
+| `peers` | list of peers | one of the two | BGP peers SK-F does not generate: a router with `frr_config`, or a device outside the lab |
 | `networks` | list of `name` | no | networks announced in BGP; the router does not need to be attached to them |
+
+Each peer has `ip` (required, an address in a subnet of the router: the session
+is single-hop), `asn` (required) and `description` (text written in
+`frr.conf`). A peer's address cannot belong to a router whose `bgp` section
+SK-F generates: list that router in `neighbors` instead. `neighbors` and
+`peers` can coexist; at least one must be present and nonempty.
+
+```yaml
+bgp:
+  asn: 65001
+  router_id: 2.2.2.2
+  peers:
+    - ip: 10.0.255.6
+      asn: 65099
+      description: hand-written ext
+```
 
 ```yaml
 a1:
@@ -307,11 +467,17 @@ example through OSPF.
 **Nodes:** `type` is `host` when missing; the image comes from the type; a host
 without `gateway` uses the only router of its LANs.
 
-**Routers:** IP forwarding is enabled (`net.ipv4.ip_forward=1` in `lab.conf`);
-FRR is started with `systemctl start frr` and only the daemons of the router's
-sections are enabled (all of them with `frr_config`).
+**Routers:** the generator adds `net.ipv4.ip_forward=1` to `lab.conf` unless
+`kathara.sysctl` already sets that parameter. Routers with routing sections or
+a nonempty `frr_config` start FRR with `systemctl start frr`. The generated
+daemon file enables Zebra and the declared protocols; with `frr_config`, it
+enables Zebra, OSPF, RIP and BGP. Routers using only connected or static routes
+do not start FRR.
 
 **BGP:** `no bgp ebgp-requires-policy` lets eBGP routes pass without policies.
+
+**Addresses:** interfaces with `ip: auto` get an address as described under
+`addressing`.
 
 **Redistribution:** on a router with OSPF or RIP and another protocol, the routes
 of the others are redistributed into OSPF and RIP: routes learned through BGP
@@ -319,50 +485,73 @@ reach the routers without BGP, and OSPF and RIP exchange their routes. Nothing
 is redistributed into BGP, which announces only its `networks`. Redistributed
 routes are tagged and tagged routes are never redistributed again, so a route
 crosses protocols at most once and cannot loop back into the domain it came from.
+Host routes (`/32`, such as router IDs on loopbacks) are not redistributed into
+RIP.
 
 ## Validation
 
-The Lexer and the Parser report every problem at once, with line and column.
-Errors block generation; warnings do not.
+The lexer and parser collect diagnostics with line and column. Semantic checks
+run after lexical and structural validation succeeds, so correcting an early
+error can reveal further issues. Errors block generation; warnings do not.
 
 | # | Rule | Result |
 | --- | --- | --- |
-| 1 | Key not in the dictionary | error, with suggestion |
+| 1 | Key not in the dictionary, or of the previous syntax | error, with suggestion or replacement |
 | 2 | Key repeated in the same section | error |
-| 3 | Value of the wrong type | error |
+| 3 | Value of the wrong type, including a single value where a list is required, a malformed address and an IPv6 address | error |
 | 4 | Invalid node or network name | error |
 | 5 | Same IP on two interfaces | error |
-| 6 | IP equal to the network or broadcast address | error |
+| 6 | IP equal to the network or broadcast address for a prefix shorter than `/31` | error |
 | 7 | Interfaces of the same network with different subnets | error |
 | 8 | Subnets of different networks overlapping | error |
-| 9 | Network with a single node | warning |
-| 10 | `gateway` outside every local subnet | error |
-| 11 | Host without `gateway` on LANs with more than one router | error |
-| 12 | Static route with `via` outside every local subnet | error |
-| 13 | Router with a single interface | warning |
-| 14 | `ospf`, `rip`, `bgp` or `frr_config` on a host | error |
-| 15 | Network in `ospf` or `rip` where the router has no interface, or whose interface has no `ip` | error, with suggestion |
-| 16 | Network listed twice, or in two areas of the same router; area listed twice | error |
-| 17 | Area 0 declared `stub`, `totally_stub` or `nssa` | error |
-| 18 | `frr_config` together with `ospf`, `rip` or `bgp` | error: write the routing in `frr_config` |
-| 19 | Two routers putting the same network in different areas | error |
-| 20 | Routers of the same area declaring different types | error |
-| 21 | Area other than 0 with no router connecting it to area 0 | error |
-| 22 | Same OSPF router ID on two routers | error |
-| 23 | Same BGP router ID on two routers | error |
-| 24 | BGP neighbor that does not exist, is the router itself, has no `bgp` section or uses `frr_config` | error |
-| 25 | BGP session declared on one router only | error |
-| 26 | eBGP neighbors sharing no network (multihop) | error |
-| 27 | iBGP neighbors sharing no network, without `ospf` on both | error |
-| 28 | Network in `bgp.networks` that does not exist or has no subnet | error |
-| 29 | iBGP over OSPF with a router ID that is an interface address not in OSPF | error |
-| 30 | iBGP over OSPF with a router ID that belongs to another node or lies inside a lab network | error |
-| 31 | Two routers of the same AS that are not BGP neighbors | warning |
-| 32 | Routers redistributing between OSPF and RIP in the same domains | warning |
-| 33 | `files` folder missing | error |
+| 9 | Network in `addressing.subnets` that does not exist | error, with suggestion |
+| 10 | `ip: auto` in a network with no subnet, or more `auto` interfaces than free addresses (also when the point-to-point pool is full) | error |
+| 11 | Network with a single node | warning |
+| 12 | `gateway` outside every local subnet | error |
+| 13 | Host without `gateway` on LANs with more than one router | error |
+| 14 | Host with no router on its LANs and no `gateway` or `routes`: it reaches only its own networks | warning |
+| 15 | Static route with `via` outside every local subnet | error |
+| 16 | Router with a single interface | warning |
+| 17 | Router with no routing section, `frr_config`, `routes` or `gateway`, connected to other routers | warning |
+| 18 | A node key on a node type it does not belong to: `ospf`, `rip`, `bgp` or `frr_config` on a host or switch, `ports` or `stp` on a host or router, `interfaces`, `gateway`, `routes` or `roles` on a switch | error |
+| 19 | Network in `ospf` or `rip` where the router has no interface, or whose interface has no `ip` | error, with suggestion |
+| 20 | Network listed twice, or in two areas of the same router; area listed twice | error |
+| 21 | Area 0 declared `stub`, `totally_stub` or `nssa` | error |
+| 22 | `frr_config` together with `ospf`, `rip` or `bgp` | error: write the routing in `frr_config` |
+| 23 | Two routers putting the same network in different areas | error |
+| 24 | Routers of the same OSPF domain declaring different types for one area | error |
+| 25 | In an OSPF domain with several areas, an area other than 0 with no router connecting it to area 0 | error |
+| 26 | Same OSPF router ID on two routers | error |
+| 27 | Same BGP router ID on two routers | error |
+| 28 | BGP neighbor that does not exist, is the router itself, has no `bgp` section or uses `frr_config` (declare it under `peers`) | error |
+| 29 | BGP session declared on one router only | error |
+| 30 | eBGP neighbors sharing no network (multihop) | error |
+| 31 | iBGP neighbors sharing no network, without `ospf` on both | error |
+| 32 | Network in `bgp.networks` that does not exist or has no subnet | error |
+| 33 | `bgp` section with neither `neighbors` nor `peers` | error |
+| 34 | BGP peer outside every local subnet (multihop), equal to an address of the router, already in session, or belonging to a router with a generated `bgp` section | error |
+| 35 | iBGP over OSPF with a router ID that is an interface address not in OSPF | error |
+| 36 | iBGP over OSPF with a router ID that belongs to another node or lies inside a lab network | error |
+| 37 | Two routers of the same AS that are not BGP neighbors | warning |
+| 38 | Routers redistributing between OSPF and RIP in the same domains | warning |
+| 39 | `files` folder missing | error |
+| 40 | Network in `capture.networks` that does not exist, or a node named `wireshark` when capturing | error |
+| 41 | Interface with both `network` and `switch`, or with neither | error |
+| 42 | Switch port that connects a node that does not exist, or the switch itself; `switch:` naming a node that does not exist or is not a switch | error, with suggestion |
+| 43 | Cables that do not pair: a switch with more (or fewer) ports to a node than the node has interfaces on it, or than the other switch has ports back; an interface on a switch with no port for its node | error |
+| 44 | A LAN named like a switch, or like the collision domain of a switch cable (`<switch>_eth<n>`) | error |
+| 45 | Subnet declared under two connected switches (one network) | error |
+| 46 | `capture.networks` naming a switch's network | error: not supported yet |
+| 47 | Switches cabled in a loop with spanning tree off on some of them | warning: broadcast storm |
+| 48 | Host with no IP address on any interface | warning: it cannot communicate over IP |
 
-The Parser also reports capture networks that do not exist and a node named
-`wireshark` when capturing.
+An **OSPF domain** is a set of routers linked by networks where OSPF runs on
+both ends. A domain made of a single area needs no backbone, whatever the area
+ID; separate domains may reuse an area ID with different types.
+
+The repository checks validate and generate the example labs. See
+[Development notes](development.md#checks-for-changes) for their scope and
+limitations; they do not cover every validation rule.
 
 Keys of the previous syntax (`lab_name`, `metadata`, `frr`, `routing`, `area`,
 `default_gateway`, `commands`, `ospf_area`, `wireshark`, `services`, ...) are
@@ -375,10 +564,11 @@ topology.
 ## Outside the dictionary
 
 Use `frr_config` for: OSPF link costs, passive interfaces, virtual links;
-hand-picked redistribution, filters and route-maps; BGP peers outside the lab
-and multihop sessions; a router in several AS (`local-as`). With `frr_config`
-the router has no `ospf`, `rip` or `bgp` section and FRR starts every routing
-daemon.
+hand-picked redistribution, filters and route-maps; multihop BGP sessions; a
+router in several AS (`local-as`). BGP peers outside the lab, or written with
+`frr_config`, go under `bgp.peers`. With `frr_config`
+the router has no `ospf`, `rip` or `bgp` section. The generated daemon file
+enables OSPF, RIP and BGP alongside Zebra; it does not enable every FRR daemon.
 
 ## Controller address lists
 
@@ -386,7 +576,7 @@ daemon.
 `zombies.txt` before every run. To write the list at generation time instead:
 
 ```bash
-python3 generate_lab.py dos_lab --zombies manual --zombies-ips '10.20.1.11,10.20.1.12,10.20.1.13'
+skf generate dos_lab --zombies manual --zombies-ips '10.20.1.11,10.20.1.12,10.20.1.13'
 ```
 
 This writes `labs/dos_lab/attacker/zombies.txt` (the node with role `attacker`,

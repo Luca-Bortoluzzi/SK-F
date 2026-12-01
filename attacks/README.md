@@ -29,7 +29,7 @@ These agents hold TCP sockets without selecting a menu option, reconnecting in
 cycles. They do not implement `STOP` or a successful `PING` response. The
 simulator's readiness probe accepts any returned response, so an agent can log a
 rejected `PING` while still being considered ready. Wait for load expiry or stop
-the lab to end the experiment. Do not use the root `zombies_stop.py` as a stop
+the lab to end the experiment. Do not use `scripts/zombies_stop.py` as a stop
 mechanism for these timed agents.
 
 The copy at `configs/attacker/zombie.py` uses the same timed implementation but is
@@ -49,7 +49,7 @@ There is no duration argument or automatic end time. The controller defaults to
 30 workers and a 0.01-second delay, and caps workers at 100 and delay at 2 seconds.
 Those are controller-side bounds, not validation performed by the agent itself.
 
-The host helper `python3 zombies_start.py --lab dos_lab` copies this STOP-capable
+The host helper `python3 scripts/zombies_start.py --lab dos_lab` copies this STOP-capable
 agent to the generated lab's `shared/zombie.py` and starts it on the nodes with
 role `zombie` (else the `zombie*` nodes). It does not replace already running agents unless `--restart`
 is passed. Options include `--nodes zombie_1,zombie_2`, `--source PATH`, and
@@ -57,15 +57,17 @@ is passed. Options include `--nodes zombie_1,zombie_2`, `--source PATH`, and
 terminated before the selected script starts. Logs are written beside the shared
 script, normally `shared/zombie.log`; multiple agents may write that same path.
 
-To end load for this implementation, `python3 zombies_stop.py --lab dos_lab`
+To end load for this implementation, `python3 scripts/zombies_stop.py --lab dos_lab`
 dispatches `STOP` through the attacker node (role `attacker`, else the node named
 `attacker`); `--attacker-node` selects a different
 controller node. The matching in-container helper is
 `attacks/attacker/zombies_stop.py`. An address list must exist in one of the paths
-searched by the controller/stop helper. The root helpers locate the repository's
-`labs/` directory and default to lab name `dos_lab`.
+searched by the controller/stop helper. The host helpers in `scripts/` locate the repository's
+`labs/` directory by searching the current directory and its parents, and
+default to lab name `dos_lab`. Run these commands from the repository root.
+Both require an already running lab; they neither generate nor start it.
 
-`zombies_start.py` only selects an agent script; it does not copy or switch the
+`scripts/zombies_start.py` only selects an agent script; it does not copy or switch the
 attacker controller. Do not use its default agent as a drop-in replacement in
 the timed simulator: the timed controller's duration would be interpreted as a
 delay, and load would not expire. Use a separate lab configuration and a matched
