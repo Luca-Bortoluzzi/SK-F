@@ -160,7 +160,7 @@ def main() -> int:
 
 
 def report(server_path: Path, container_path: Path | None = None) -> int:
-    """Print the server metrics report. Used by main() and by skf."""
+    """Print the server metrics report. Used by main() and by skaf."""
     if not server_path.exists():
         print(f"[ERROR] Server metrics file not found: {server_path}", file=sys.stderr)
         return 1

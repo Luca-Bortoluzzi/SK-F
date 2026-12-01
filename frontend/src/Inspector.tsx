@@ -354,7 +354,7 @@ function NodePanel({ node, doc, edit, analysis, issues, schema, onSelect }: {
             mono
             value={node.gateway}
             placeholder={gateway?.derived ? `derived: ${gateway.ip}` : "none"}
-            hint={!node.gateway && gateway?.derived ? "SK-F derives this because there is only one router on the network." : undefined}
+            hint={!node.gateway && gateway?.derived ? "SKaF derives this because there is only one router on the network." : undefined}
             issues={onField(own, "gateway")}
             onChange={(v) => change((n) => void (n.gateway = optional(v)), `${node.id}.gateway`)}
           />
@@ -434,7 +434,7 @@ function NodePanel({ node, doc, edit, analysis, issues, schema, onSelect }: {
               </label>
             ))}
           </div>
-          <p className="field-hint">Used by skf run to identify measurement clients and load generators.</p>
+          <p className="field-hint">Used by skaf run to identify measurement clients and load generators.</p>
           <Problems issues={onField(own, "roles")} />
         </div>
         <TextField
@@ -521,7 +521,7 @@ function SwitchPanel({ node, doc, edit, analysis, issues, schema, onSelect }: {
         <p className="field-hint">
           {node.stp === false
             ? "Without spanning tree, a loop between switches causes broadcasts to circulate indefinitely."
-            : "At startup, ports stay blocked for about 30 s: skf run waits for spanning tree to converge."}
+            : "At startup, ports stay blocked for about 30 s: skaf run waits for spanning tree to converge."}
         </p>
         <Problems issues={onField(own, "stp")} />
         <TextField
@@ -633,7 +633,7 @@ function NetworkPanel({ network, doc, edit, analysis, issues, onSelect }: {
           mono
           value={network.subnet}
           placeholder={impliedSubnet(doc, network.id) ? `derived: ${impliedSubnet(doc, network.id)}` : network.kind === "link" ? "from the direct-link pool" : "10.0.1.0/24"}
-          hint="Used for auto interfaces: SK-F assigns addresses in order."
+          hint="Used for auto interfaces: SKaF assigns addresses in order."
           issues={onField(own, "subnet")}
           onChange={(v) => change((n) => void (n.subnet = optional(v) ?? null), `${network.id}.subnet`)}
         />

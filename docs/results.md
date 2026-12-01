@@ -38,13 +38,13 @@ result subdirectory; different paths with the same basename share that namespace
 
 ## Display reports and plots
 
-With an editable installation, use the main CLI (or `./skf` from the checkout):
+With an editable installation, use the main CLI (or `./skaf` from the checkout):
 
 ```bash
-skf results
-skf results dos_lab --list
-skf results dos_lab
-skf results dos_lab --simulation 1 --plot
+skaf results
+skaf results dos_lab --list
+skaf results dos_lab
+skaf results dos_lab --simulation 1 --plot
 ```
 
 Without a lab argument, this lists labs with saved results. With a lab name,

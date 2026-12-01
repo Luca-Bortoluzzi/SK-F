@@ -1,8 +1,8 @@
 {
-  "name": "skf-editor",
+  "name": "skaf-editor",
   "private": true,
   "version": "1.0.0",
-  "description": "Graphical editor for SK-F labs, served by `skf ui`",
+  "description": "Graphical editor for SKaF labs, served by `skaf ui`",
   "type": "module",
   "scripts": {
     "dev": "vite",

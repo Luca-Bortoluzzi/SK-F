@@ -1,4 +1,4 @@
-"""Load the SK-F syntax dictionary (dictionary.yml).
+"""Load the SKaF syntax dictionary (dictionary.yml).
 
 The dictionary is data: value types, sections with their allowed keys, the
 keys of the previous syntax and a few settings. This module reads it, checks
@@ -254,5 +254,5 @@ def load_dictionary(path: Path = DICTIONARY_PATH) -> Dictionary:
 
 @lru_cache(maxsize=1)
 def default_dictionary() -> Dictionary:
-    """The dictionary shipped with SK-F, loaded once."""
+    """The dictionary shipped with SKaF, loaded once."""
     return load_dictionary()

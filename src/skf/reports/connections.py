@@ -351,7 +351,7 @@ def main() -> int:
 
 
 def report(csv_path: Path | None, plot: bool = False, output_path: Path | None = None) -> int:
-    """Print the report of one connection CSV, optionally with its plot. Used by main() and by skf."""
+    """Print the report of one connection CSV, optionally with its plot. Used by main() and by skaf."""
     if csv_path is None or not csv_path.exists():
         print("[ERROR] No CSV file found. Run ./scripts/run_connection_tests.py first.", file=sys.stderr)
         return 1

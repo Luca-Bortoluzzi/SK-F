@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lexical analysis of an SK-F lab file.
+"""Lexical analysis of an SKaF lab file.
 
 The Lexer reads the YAML text and checks its words and literals against the
 dictionary, without looking at where they appear:

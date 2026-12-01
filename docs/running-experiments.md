@@ -4,39 +4,39 @@
 
 Complete the [setup](../README.md#setup) and activate the Python environment.
 Run the examples from the repository root. With an editable installation, use
-`skf`; otherwise use `./skf`.
+`skaf`; otherwise use `./skaf`.
 
-`skf run <lab> --mode baseline|attack|full [options]` invokes
+`skaf run <lab> --mode baseline|attack|full [options]` invokes
 `scripts/simulate.sh`, passing the experiment options along. `<lab>` may be a
 generated lab or a YAML configuration; the CLI generates a missing lab first.
-`skf results <generated-lab-name>` displays its saved reports afterwards.
+`skaf results <generated-lab-name>` displays its saved reports afterwards.
 
-Without an experiment mode, `skf run <lab>` only starts the lab and works with
+Without an experiment mode, `skaf run <lab>` only starts the lab and works with
 all supplied topologies. An experiment additionally needs a server, an attacker
 and zombies, including in baseline mode.
 
 ## Start a lab without an experiment
 
 ```bash
-skf run client-router-server --no-terminals
-skf stop client-router-server
+skaf run client-router-server --no-terminals
+skaf stop client-router-server
 ```
 
 `--no-terminals` (alias `--noterminals`) suppresses node terminals. Omit it to
 use Katharà's terminal settings. A plain lab start does not run measurements or
-automatically clean up. `skf stop` retains generated files and saved results.
+automatically clean up. `skaf stop` retains generated files and saved results.
 
 The CLI searches for an existing generated lab first. To check whether a YAML
 file is newer than the generated `lab.conf`, pass its path explicitly. A warning
-does not regenerate the lab; use `skf generate <config> --force` after stopping
+does not regenerate the lab; use `skaf generate <config> --force` after stopping
 it. Changes inside imported `files` directories are not detected by this check.
 
 ## Automated workflow
 
 ```bash
-skf run dos_lab --mode full
-skf run dos_lab --mode baseline
-skf run dos_lab --mode attack
+skaf run dos_lab --mode full
+skaf run dos_lab --mode baseline
+skaf run dos_lab --mode attack
 ```
 
 For direct invocation, the syntax is
@@ -54,7 +54,7 @@ is equivalent to the positional mode; `dos` is an alias for `attack`.
 
 The direct simulator defaults to lab `mitigation` and mode `full` (unless
 `SIM_MODE` is set). The CLI requires a lab argument and an experiment mode;
-`skf run mitigation` alone starts the lab without measurements.
+`skaf run mitigation` alone starts the lab without measurements.
 
 The simulator finds its nodes through the `roles` key of the YAML, which the
 generator writes to `roles.conf` in the lab folder:
@@ -294,7 +294,7 @@ terminal). Neither uses `sudo`.
 `scripts/del_lab.sh` refuses a folder outside `labs/` or without `lab.conf`.
 When `kathara` is available, it also refuses a lab whose stopped state cannot
 be confirmed with `kathara linfo`; without that executable, this runtime check
-is skipped. Stop the lab first with `skf stop <lab>` or
+is skipped. Stop the lab first with `skaf stop <lab>` or
 `bash scripts/stop.sh <lab-directory>`. If some files cannot be removed, for example files created by a
 container as another user, it says so and leaves the removal to you.
 `scripts/clear_results.sh` accepts only lab names, never paths. Copy the measurements

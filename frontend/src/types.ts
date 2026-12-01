@@ -133,7 +133,7 @@ export interface Analysis {
   yaml: string;
   issues: Issue[];
   derived: {
-    ports: Record<string, string>; // port id -> address SK-F assigned
+    ports: Record<string, string>; // port id -> address SKaF assigned
     gateways: Record<string, { ip: string; derived: boolean }>; // node id -> gateway
   };
 }

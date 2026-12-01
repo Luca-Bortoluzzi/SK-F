@@ -196,8 +196,8 @@ function Editor() {
   }, [dirty]);
 
   useEffect(() => {
-    if (project) document.title = `${project}${dirty ? " (modified)" : ""} · SK-F editor`;
-    else document.title = "SK-F editor";
+    if (project) document.title = `${project}${dirty ? " (modified)" : ""} · SKaF editor`;
+    else document.title = "SKaF editor";
   }, [project, dirty]);
 
   // -- actions ----------------------------------------------------------------------------
@@ -330,7 +330,7 @@ function Editor() {
             "Lab already exists",
             <>
               The folder <span className="mono">labs/{doc.lab.name}</span> already exists. Regenerating will replace it. If the lab is
-              running, stop it first with <code>skf stop {doc.lab.name}</code>.
+              running, stop it first with <code>skaf stop {doc.lab.name}</code>.
             </>,
             "Regenerate",
             true,
@@ -473,7 +473,7 @@ function Editor() {
     <div className="app">
       <header className="toolbar">
         <div className="brand">
-          <span className="brand-mark">SK-F</span>
+          <span className="brand-mark">SKaF</span>
           <span className="brand-file mono" title={project ? `configs/${project}.yml` : "Not saved yet"}>
             {project ? `${project}.yml` : "new lab"}
             {dirty && <span className="dirty" aria-label="unsaved changes">●</span>}

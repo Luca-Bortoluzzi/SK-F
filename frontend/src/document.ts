@@ -1,5 +1,5 @@
 // Operations on the editor document. They work on a copy (see `edit` in the
-// history below) and never decide what is valid: that is the SK-F generator's job.
+// history below) and never decide what is valid: that is the SKaF generator's job.
 // They only keep the document well formed: no dangling references, a direct
 // link always joins exactly two ports.
 
@@ -65,7 +65,7 @@ export function members(doc: LabDocument, networkId: string) {
   return found;
 }
 
-/** The subnet of the first explicit address on a network ("10.0.1.7/24" -> "10.0.1.0/24"), as SK-F derives it. */
+/** The subnet of the first explicit address on a network ("10.0.1.7/24" -> "10.0.1.0/24"), as SKaF derives it. */
 export function impliedSubnet(doc: LabDocument, networkId: string): string | null {
   for (const node of doc.nodes) {
     for (const port of node.ports) {
@@ -117,7 +117,7 @@ export function isFree(node: LabNode, port: Port): boolean {
 }
 
 /**
- * A cable to a switch, paired as SK-F pairs them: the k-th port of the switch that
+ * A cable to a switch, paired as SKaF pairs them: the k-th port of the switch that
  * connects a node goes with the k-th interface of that node on the switch (or with
  * the k-th port of the other switch that connects back).
  */
